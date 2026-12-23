@@ -1,6 +1,6 @@
 [package]
 name = "scratch"
-version = "0.2.1"
+version = "0.2.2"
 description = "Scratch — a minimal markdown scratchpad with GitHub PR linking and sync"
 authors = ["Aryan Randeriya"]
 edition = "2021"
@@ -23,7 +23,7 @@ futures = "0.3"
 git2 = { version = "0.20", features = ["vendored-libgit2"] }
 chrono = "0.4"
 mime_guess = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "v5"] }
 dirs = "5"
 thiserror = "2"
 pulldown-cmark = { version = "0.13.6", default-features = false }

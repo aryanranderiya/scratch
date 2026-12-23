@@ -89,6 +89,9 @@ pinned: false
 
 The vault is a real git repository — even if Scratch never opened again, your notes, history, and remote are all intact.
 
+A vault in iCloud Drive is the exception: iCloud offloads files it finds idle, which stalls git, so Scratch keeps that
+vault's history in `~/Library/Application Support/com.scratch.app/history/` and only the notes stay in iCloud.
+
 ## Development
 
 ```bash

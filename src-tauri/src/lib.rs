@@ -31,7 +31,7 @@ pub fn init_state<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     std::fs::create_dir_all(&vault).ok();
     let notes_store = NotesStore::new(vault.clone());
     let board_store = BoardStore::new(vault);
-    let sync_manager = SyncManager::new(cfg.vault_path);
+    let sync_manager = SyncManager::new(cfg.vault_path, config_dir.join("history"));
 
     app.manage(AppState {
         config: config_store,

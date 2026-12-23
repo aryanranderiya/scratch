@@ -5,13 +5,16 @@ use git2::{
     Commit, Cred, ErrorCode, FetchOptions, Index, IndexEntry, IndexTime, MergeOptions, PushOptions,
     RemoteCallbacks, Repository, Signature,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 const MAIN_REF: &str = "refs/heads/main";
+/// The folder in ~/Library that holds everything in iCloud Drive.
+const ICLOUD_DIR: &str = "Mobile Documents";
 
 pub struct SyncManager {
     vault: Mutex<String>,
+    history_dir: PathBuf,
     vault_lock: Mutex<()>,
     last_synced_at: Mutex<Option<i64>>,
     last_error: Mutex<Option<String>>,
@@ -19,8 +22,10 @@ pub struct SyncManager {
 }
 
 impl SyncManager {
-    pub fn new(vault: String) -> Self {
+    /// `history_dir` holds the git history of vaults that cannot keep their own.
+    pub fn new(vault: String, history_dir: PathBuf) -> Self {
         Self {
+            history_dir,
             vault: Mutex::new(vault),
             vault_lock: Mutex::new(()),
             last_synced_at: Mutex::new(None),
@@ -37,15 +42,43 @@ impl SyncManager {
         self.vault.lock().unwrap().clone()
     }
 
+    /// Where a vault's git history lives. iCloud offloads files it finds idle,
+    /// which stalls git for minutes, so an iCloud vault keeps it outside.
+    fn git_dir(&self, vault: &Path) -> PathBuf {
+        if vault.iter().any(|part| part == ICLOUD_DIR) {
+            let path = vault.to_string_lossy();
+            self.history_dir.join(uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, path.as_bytes()).to_string())
+        } else {
+            vault.join(".git")
+        }
+    }
+
     fn ensure_repo(&self) -> AppResult<Repository> {
         let path_str = self.repo_path();
-        let path = Path::new(&path_str);
-        std::fs::create_dir_all(path)
+        let vault = Path::new(&path_str);
+        std::fs::create_dir_all(vault)
             .map_err(|e| AppError::Io(format!("create vault dir: {e}")))?;
-        match Repository::open(path) {
-            Ok(repo) => Ok(repo),
-            Err(_) => Repository::init(path).map_err(|e| AppError::Git(e.to_string())),
+
+        let git_dir = self.git_dir(vault);
+        let in_vault = vault.join(".git");
+        if git_dir == in_vault {
+            return match Repository::open(vault) {
+                Ok(repo) => Ok(repo),
+                Err(_) => Repository::init(vault).map_err(git("init")),
+            };
         }
+        if !git_dir.exists() {
+            if in_vault.is_dir() {
+                move_history(&in_vault, &git_dir)
+                    .map_err(|e| AppError::Io(format!("move history out of iCloud: {e}")))?;
+            } else {
+                Repository::init_bare(&git_dir).map_err(git("init"))?;
+            }
+        }
+        let repo = Repository::open(&git_dir).map_err(git("open"))?;
+        // No link file in the vault: iCloud would copy it to Macs without this history.
+        repo.set_workdir(vault, false).map_err(git("set vault"))?;
+        Ok(repo)
     }
 
     /// Ensure the local branch is `main` (renaming `master`, or naming the
@@ -258,6 +291,32 @@ impl SyncManager {
     }
 }
 
+/// Move a git directory, deleting the original only once the copy is complete.
+fn move_history(from: &Path, to: &Path) -> std::io::Result<()> {
+    let partial = to.with_extension("partial");
+    if partial.exists() {
+        std::fs::remove_dir_all(&partial)?;
+    }
+    copy_dir(from, &partial)?;
+    std::fs::rename(&partial, to)?;
+    std::fs::remove_dir_all(from)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            // Read the bytes: a plain copy can clone an offloaded file without them.
+            std::fs::write(target, std::fs::read(entry.path())?)?;
+        }
+    }
+    Ok(())
+}
+
 fn git(context: &'static str) -> impl Fn(git2::Error) -> AppError {
     move |e| AppError::Git(format!("{context}: {e}"))
 }
@@ -370,7 +429,10 @@ mod tests {
     impl Machine {
         fn new() -> Self {
             let dir = TempDir::new().unwrap();
-            let sync = SyncManager::new(dir.path().to_string_lossy().into_owned());
+            let sync = SyncManager::new(
+                dir.path().to_string_lossy().into_owned(),
+                dir.path().join("unused"),
+            );
             Self { dir, sync }
         }
 
@@ -529,6 +591,83 @@ mod tests {
         b.sync(&remote);
         a.sync(&remote);
         assert_eq!(a.body("one"), "still needed");
+    }
+
+    /// A vault inside iCloud Drive, and the folder its history should move to.
+    fn icloud_vault(home: &TempDir) -> (PathBuf, PathBuf) {
+        let vault = home.path().join("Mobile Documents/com~apple~CloudDocs/Scratch");
+        std::fs::create_dir_all(&vault).unwrap();
+        (vault, home.path().join("history"))
+    }
+
+    fn head(repo: &Repository) -> git2::Oid {
+        repo.head().unwrap().target().unwrap()
+    }
+
+    #[test]
+    fn history_moves_out_of_icloud_and_keeps_syncing() {
+        let remote = bare_remote();
+        let url = remote.path().to_str().unwrap();
+        let home = TempDir::new().unwrap();
+        let (vault, history) = icloud_vault(&home);
+
+        // The history as an earlier version left it: a normal repo in the vault.
+        std::fs::write(vault.join("one.md"), "hello").unwrap();
+        let old = Repository::init(&vault).unwrap();
+        old.set_head(MAIN_REF).unwrap();
+        let sync = SyncManager::new(vault.to_string_lossy().into_owned(), history);
+        sync.commit_all(&old, "before").unwrap();
+        let before = head(&old);
+        drop(old);
+
+        sync.sync_with("", Some(url)).unwrap();
+        assert!(!vault.join(".git").exists());
+        assert_eq!(head(&sync.ensure_repo().unwrap()), before);
+        assert_eq!(std::fs::read_to_string(vault.join("one.md")).unwrap(), "hello");
+
+        std::fs::write(vault.join("two.md"), "more").unwrap();
+        sync.sync_with("", Some(url)).unwrap();
+        assert!(!vault.join(".git").exists());
+        let other = Machine::new();
+        other.sync(&remote);
+        assert_eq!(other.ids(), ["one", "two"]);
+
+        // And changes still come back in, deletes included.
+        other.notes().delete("one").unwrap();
+        other.sync(&remote);
+        sync.sync_with("", Some(url)).unwrap();
+        assert!(!vault.join("one.md").exists());
+    }
+
+    #[test]
+    fn a_new_icloud_vault_never_holds_history() {
+        let remote = bare_remote();
+        let a = Machine::new();
+        a.write("one", "hello", 1);
+        a.sync(&remote);
+
+        let home = TempDir::new().unwrap();
+        let (vault, history) = icloud_vault(&home);
+        let sync = SyncManager::new(vault.to_string_lossy().into_owned(), history);
+        sync.sync_with("", Some(remote.path().to_str().unwrap())).unwrap();
+        assert!(vault.join("one.md").exists());
+        assert!(!vault.join(".git").exists());
+    }
+
+    #[test]
+    fn an_interrupted_move_starts_over() {
+        let home = TempDir::new().unwrap();
+        let (vault, history) = icloud_vault(&home);
+        std::fs::write(vault.join("one.md"), "hello").unwrap();
+        Repository::init(&vault).unwrap();
+        let sync = SyncManager::new(vault.to_string_lossy().into_owned(), history);
+        let partial = sync.git_dir(&vault).with_extension("partial");
+        std::fs::create_dir_all(&partial).unwrap();
+        std::fs::write(partial.join("HEAD"), "half a file").unwrap();
+
+        assert!(sync.sync_with("", None).unwrap());
+        assert!(!partial.exists());
+        assert!(!vault.join(".git").exists());
     }
 
     #[test]
