@@ -28,7 +28,8 @@ Obsidian and Notion are heavy. macOS Stickies have no markdown and no sync. Scra
 - **`@` PR linking** — type `@` to search your open pull requests (your repos + org repos), sorted by readiness: passing CI, failing, idle, drafts at the bottom. Already-linked PRs show a blue icon + `Linked` chip
 - **PR status checklist** — one click inserts the QA checklist (Tested Autonomously / Files Reviewed / Manually Tested)
 - **PR triage board** — a kanban board (separate view) with custom columns, drag & drop, resizable columns, repo filtering, and GitHub-style PR/CI icons
-- **Automatic sync** — notes are plain `.md` files in a local git vault, committed and pushed to your private GitHub repo every few minutes; pull-to-refresh in the PR picker
+- **Notes sidebar** — docks beside the note in a wide window; drag notes to pin and reorder them, drag its edge to resize, `⌘\` to toggle, `⌘N` for a new note
+- **Automatic sync** — notes are plain `.md` files in a local git vault, committed and pushed to your private GitHub repo every few minutes; edits from several machines merge, and a note changed in two places keeps both versions; pull-to-refresh in the PR picker
 - **Apple-clean design** — SF Pro throughout, light & dark mode, flat surfaces, macOS segmented tabs, compact bottom-right window
 - **iCloud optional** — the vault can live in iCloud Drive alongside GitHub sync
 
@@ -43,23 +44,9 @@ Obsidian and Notion are heavy. macOS Stickies have no markdown and no sync. Scra
 | Platform | Artifact |
 | --- | --- |
 | macOS 11+ (Apple Silicon) | `Scratch_<version>_aarch64.dmg` |
-| Linux | `scratch_<version>_amd64.AppImage` or `.deb` |
-| Windows 10+ | `Scratch_<version>_x64-setup.exe` or `.msi` |
 
-Every release ships the Apple Silicon DMG. Linux and Windows bundles are built by
-[`.github/workflows/release.yml`](https://github.com/aryanranderiya/scratch/blob/main/.github/workflows/release.yml)
-on each tag; until one shows up in a release, `pnpm tauri build` on that platform produces the same installers from source.
-Intel Macs can build from source too — see [Build it yourself](#build-it-yourself).
-
-### First launch on macOS
-
-Builds are unsigned and not notarized yet, so Gatekeeper blocks the first open with
-*"Apple could not verify 'Scratch' is free of malware"*. Allow it once with right-click → **Open**,
-or clear the quarantine flag:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Scratch.app
-```
+Open the DMG and drag **Scratch** into **Applications**. Scratch is macOS-only: its icons are the system's own SF
+Symbols. Intel Macs can build from source — see [Build it yourself](#build-it-yourself).
 
 ### Build it yourself
 
@@ -68,9 +55,8 @@ pnpm install
 OPENSSL_STATIC=1 pnpm tauri build   # → src-tauri/target/release/bundle/ (.app + .dmg on macOS)
 ```
 
-`OPENSSL_STATIC=1` matters on macOS: without it the app links Homebrew's `libssl` and only launches on machines that
-have the same Homebrew OpenSSL installed. It is safe to drop on Linux and Windows, where the system OpenSSL is
-expected.
+`OPENSSL_STATIC=1` matters: without it the app links Homebrew's `libssl` and only launches on machines that have the
+same Homebrew OpenSSL installed.
 
 ## Getting started
 
@@ -119,8 +105,9 @@ pnpm tauri build                      # package .app + .dmg (add OPENSSL_STATIC=
 
 - **Frontend**: React 19 + TypeScript + Vite + Tailwind v4 + TipTap (editor) + Zustand (state)
 - **Backend**: Tauri v2 + Rust — `git2` for sync, `reqwest` for the GitHub API, commands in `src-tauri/src/commands.rs`
-- **Notes**: one markdown file per note with YAML frontmatter (`title`, `created_at`, `updated_at`, `pinned`), stored in a local git vault
-- **Sync**: the vault is a git repo on branch `main`; on a timer (default every 3 min) Scratch commits, fast-forwards from the remote, and pushes using your token
+- **Notes**: one markdown file per note with YAML frontmatter (`title`, `created_at`, `updated_at`, `pinned`, `pin_order`), stored in a local git vault
+- **Sync**: the vault is a git repo on branch `main`; on a timer (default every 3 min) Scratch commits, merges the remote, and pushes using your token
+- **Icons**: SF Symbols, drawn by macOS at launch (`src-tauri/src/symbols.rs`) from the names in `src/lib/symbols.json`
 - **PR search**: GitHub search API (`is:open is:pr author:<login>` per org, in parallel), cached to disk for fast starts with background refresh
 - **PR mentions**: a custom TipTap block node that serializes to `[@org/repo#123](https://github.com/org/repo/pull/123)` — plain markdown, fully portable
 
@@ -131,32 +118,24 @@ pnpm tauri build                      # package .app + .dmg (add OPENSSL_STATIC=
 
 ## Releasing
 
-Releases are tag-driven:
+Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then build the disk image:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+scripts/release-mac.sh
 ```
 
-CI builds macOS, Linux, and Windows bundles with `tauri-action` and attaches them to a draft release, which you
-then edit and publish. Bump the version in `package.json` and `src-tauri/tauri.conf.json` before tagging.
-
-To build the macOS disk image locally:
+It builds the app, signs it with the Developer ID certificate in your keychain, notarizes and staples it, and leaves
+the DMG in `src-tauri/target/release/bundle/dmg/`. Notarizing needs a login stored once:
 
 ```bash
-OPENSSL_STATIC=1 pnpm tauri build
+xcrun notarytool store-credentials scratch-notary
 ```
 
-`tauri build` asks Finder to lay out the DMG window, which stalls on headless or automation-denied machines. Then
-build the app only and sign + package it by hand — without a Developer ID, Tauri leaves the bundle with only a
-linker ad-hoc signature that Gatekeeper reports as a damaged app:
+Then tag the commit and publish the DMG:
 
 ```bash
-OPENSSL_STATIC=1 pnpm tauri build --bundles app
-codesign --force --sign - --identifier com.scratch.app \
-  src-tauri/target/release/bundle/macos/Scratch.app
-hdiutil create -volname Scratch \
-  -srcfolder "src-tauri/target/release/bundle/macos/Scratch.app" \
-  -ov -format UDZO Scratch_0.1.0_aarch64.dmg
+git tag v0.2.0 && git push origin v0.2.0
+gh release create v0.2.0 src-tauri/target/release/bundle/dmg/Scratch_0.2.0_aarch64.dmg
 ```
 
 Release artifacts are built per architecture — a universal arm64 + x86_64 app needs an x86_64 OpenSSL installed as
