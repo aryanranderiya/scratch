@@ -22,15 +22,17 @@ export const api = {
 	getNote: (id: string) => call<Note>("get_note", { id }),
 	createNote: () => call<Note>("create_note"),
 	saveNote: (note: Note) => call<void>("save_note", { note }),
+	setPinnedNotes: (ids: string[]) => call<void>("set_pinned_notes", { ids }),
 	deleteNote: (id: string) => call<void>("delete_note", { id }),
 
 	getBoard: () => call<BoardState>("get_board"),
 	saveBoard: (board: BoardState) => call<void>("save_board", { board }),
 
-	saveImage: (bytes: number[], ext: string | null) =>
-		call<string>("save_image", { bytes, ext }),
+	saveImage: (bytes: number[], ext: string | null) => call<string>("save_image", { bytes, ext }),
 
 	saveCrashReport: (report: string) => call<void>("save_crash_report", { report }),
+
+	systemSymbols: (names: string[]) => call<Record<string, string>>("system_symbols", { names }),
 
 	getGithubUser: (token: string) => call<GithubUser>("get_github_user", { token }),
 	listOrgs: (token: string) => call<string[]>("list_orgs", { token }),

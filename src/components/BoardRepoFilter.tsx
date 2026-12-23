@@ -1,7 +1,7 @@
-import { CheckmarkCircle02Icon, FilterIcon } from "hugeicons-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { useAppStore } from "../store";
+import { Icon } from "./ui/Icon";
 
 /**
  * Repo visibility filter for the PR board. Renders a compact "Repos" button
@@ -55,7 +55,7 @@ export function BoardRepoFilter({ allRepos }: { allRepos: string[] }) {
 						: "text-[var(--ink-secondary)] hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]",
 				)}
 			>
-				<FilterIcon className="h-4 w-4" />
+				<Icon name="filter" className="h-4 w-4" />
 				{hiddenRepos.length > 0 && (
 					<span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
 				)}
@@ -105,7 +105,7 @@ export function BoardRepoFilter({ allRepos }: { allRepos: string[] }) {
 												: "border-[var(--accent)] bg-[var(--accent)]",
 										)}
 									>
-										{!hidden && <CheckmarkCircle02Icon className="h-3 w-3 text-white" />}
+										{!hidden && <Icon name="check-circle" className="h-3 w-3 text-white" />}
 									</span>
 									<span className={cn("min-w-0 truncate", hidden && "text-tertiary")}>{repo}</span>
 								</button>

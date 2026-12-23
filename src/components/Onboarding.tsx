@@ -1,10 +1,3 @@
-import {
-	ArrowRight01Icon,
-	CheckmarkCircle01Icon,
-	Folder02Icon,
-	GithubIcon,
-	PlusSignIcon,
-} from "hugeicons-react";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { openUrl } from "../lib/open";
@@ -12,6 +5,7 @@ import type { RepoChoice } from "../lib/types";
 import { useAppStore } from "../store";
 import { Logo } from "./Logo";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { Input } from "./ui/Input";
 import { Spinner } from "./ui/Spinner";
 
@@ -101,7 +95,7 @@ export function Onboarding() {
 				{step === "token" && (
 					<>
 						<div className="mb-4 flex items-center gap-2 text-[13px] text-tertiary">
-							<GithubIcon className="h-4 w-4" />
+							<Icon name="key" className="h-4 w-4" />
 							Step 1 of 2 — Connect GitHub
 						</div>
 						<Input
@@ -141,7 +135,7 @@ export function Onboarding() {
 				{step === "repo" && (
 					<>
 						<div className="mb-4 flex items-center gap-2 text-[13px] text-tertiary">
-							<Folder02Icon className="h-4 w-4" />
+							<Icon name="folder" className="h-4 w-4" />
 							Step 2 of 2 — Where should your notes sync?
 						</div>
 						<div className="space-y-2">
@@ -154,13 +148,13 @@ export function Onboarding() {
 								{creating ? (
 									<Spinner className="h-5 w-5 text-[var(--accent)]" />
 								) : (
-									<PlusSignIcon className="h-5 w-5 text-[var(--accent)]" />
+									<Icon name="plus" className="h-5 w-5 text-[var(--accent)]" />
 								)}
 								<div>
 									<div className="text-[13px] font-medium">Create a new private repo</div>
 									<div className="text-[12px] text-tertiary">scratch-notes under your account</div>
 								</div>
-								<ArrowRight01Icon className="ml-auto h-4 w-4 text-tertiary" />
+								<Icon name="chevron-right" className="ml-auto h-4 w-4 text-tertiary" />
 							</button>
 
 							<div className="py-1 text-center text-[11px] text-tertiary">or</div>
@@ -202,7 +196,10 @@ export function Onboarding() {
 
 				{step === "done" && (
 					<div className="text-center">
-						<CheckmarkCircle01Icon className="mx-auto mb-3 h-12 w-12 text-[var(--success)]" />
+						<Icon
+							name="check-circle-fill"
+							className="mx-auto mb-3 h-12 w-12 text-[var(--success)]"
+						/>
 						<h2 className="text-[15px] font-semibold">All set!</h2>
 						<p className="mb-4 text-[13px] text-tertiary">
 							Start jotting. Type <code className="rounded bg-[var(--surface-muted)] px-1">/</code>{" "}

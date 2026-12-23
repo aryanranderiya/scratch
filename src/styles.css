@@ -13,6 +13,7 @@
 	--surface-raised: #ffffff;
 	--surface-muted: #f5f5f7;
 	--surface-hover: #e9e9ec;
+	--sidebar: #f7f7f8;
 	--ink: #1d1d1f;
 	--ink-secondary: #6e6e73;
 	--ink-tertiary: #9b9ba0;
@@ -35,6 +36,7 @@
 	--surface-raised: #2c2c2e;
 	--surface-muted: #2a2a2c;
 	--surface-hover: #3a3a3c;
+	--sidebar: #232325;
 	--ink: #f5f5f7;
 	--ink-secondary: #aeaeb2;
 	--ink-tertiary: #76767a;
@@ -99,7 +101,26 @@
 	}
 }
 
+/* The search field clears with Escape, so WebKit's own button is noise. */
+input[type="search"]::-webkit-search-cancel-button {
+	appearance: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
 @layer components {
+	.icon {
+		background: currentColor;
+		mask: no-repeat center / contain;
+	}
+
 	.surface-raised {
 		background: var(--surface-raised);
 	}

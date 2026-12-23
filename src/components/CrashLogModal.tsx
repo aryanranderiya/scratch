@@ -1,6 +1,6 @@
-import { Copy01Icon } from "hugeicons-react";
 import { useState } from "react";
 import { useCrashLog } from "../crashlog";
+import { Icon } from "./ui/Icon";
 import { Modal } from "./ui/Modal";
 
 export function CrashLogModal() {
@@ -27,16 +27,11 @@ export function CrashLogModal() {
 	};
 
 	return (
-		<Modal
-			open
-			onClose={() => clear()}
-			title="Something went wrong"
-			width="max-w-lg"
-		>
+		<Modal open onClose={() => clear()} title="Something went wrong" width="max-w-lg">
 			<div className="flex flex-col gap-3">
 				<p className="text-[12px] leading-relaxed text-secondary">
-					Scratch hit a crash. Copy the report below and paste it to the agent so it can
-					fix the exact problem.
+					Scratch hit a crash. Copy the report below and paste it to the agent so it can fix the
+					exact problem.
 				</p>
 				<textarea
 					id="crash-log-text"
@@ -51,7 +46,7 @@ export function CrashLogModal() {
 						onClick={copy}
 						className="flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
 					>
-						<Copy01Icon className="h-3.5 w-3.5" />
+						<Icon name="copy" className="h-3.5 w-3.5" />
 						{copied ? "Copied!" : "Copy crash report"}
 					</button>
 				</div>

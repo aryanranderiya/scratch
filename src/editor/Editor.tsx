@@ -1,3 +1,4 @@
+import { Extension } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -5,13 +6,18 @@ import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
 import TextAlign from "@tiptap/extension-text-align";
 import Underline from "@tiptap/extension-underline";
-import { Extension } from "@tiptap/core";
-import { EditorContent, mergeAttributes, useEditor, type Editor as TiptapEditor } from "@tiptap/react";
+import { EditorState } from "@tiptap/pm/state";
+import {
+	EditorContent,
+	type Editor as TiptapEditor,
+	mergeAttributes,
+	useEditor,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { PlusSignIcon } from "hugeicons-react";
 import { useEffect, useRef } from "react";
 import { Markdown } from "tiptap-markdown";
 import appIcon from "../assets/icon.png";
+import { Icon } from "../components/ui/Icon";
 import { api } from "../lib/api";
 import { useAppStore } from "../store";
 import { PrMention } from "./PrMention";
@@ -40,11 +46,7 @@ async function handleImagePaste(file: File, editor: TiptapEditor | null) {
 		const buf = new Uint8Array(await file.arrayBuffer());
 		const ext = file.type.split("/")[1] ?? "png";
 		const relPath = await api.saveImage(Array.from(buf), ext);
-		editor
-			?.chain()
-			.focus()
-			.setImage({ src: relPath, alt: file.name })
-			.run();
+		editor?.chain().focus().setImage({ src: relPath, alt: file.name }).run();
 	} catch (e) {
 		console.error("failed to save pasted image", e);
 	}
@@ -53,11 +55,10 @@ async function handleImagePaste(file: File, editor: TiptapEditor | null) {
 export function Editor() {
 	const active = useAppStore((s) => s.active);
 	const updateActive = useAppStore((s) => s.updateActive);
-	const saveActive = useAppStore((s) => s.saveActive);
+	const revision = useAppStore((s) => s.activeRevision);
 	const createNote = useAppStore((s) => s.createNote);
 	const collapsed = useAppStore((s) => s.config?.toolbarCollapsed ?? false);
-	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const loadedNoteId = useRef<string | null>(null);
+	const loaded = useRef<{ id: string; revision: number } | null>(null);
 	const editorRef = useRef<TiptapEditor | null>(null);
 
 	const editor = useEditor({
@@ -136,11 +137,6 @@ export function Editor() {
 				}
 			).markdown.getMarkdown();
 			updateActive({ content: md });
-
-			if (debounceRef.current) clearTimeout(debounceRef.current);
-			debounceRef.current = setTimeout(() => {
-				void saveActive();
-			}, 800);
 		},
 	});
 
@@ -151,12 +147,16 @@ export function Editor() {
 
 	useEffect(() => {
 		if (!editor || !active) return;
-		if (loadedNoteId.current !== active.id) {
-			loadedNoteId.current = active.id;
-			editor.commands.setContent(active.content);
-			editor.commands.focus("end");
-		}
-	}, [active, editor]);
+		const previous = loaded.current;
+		if (previous?.id === active.id && previous.revision === revision) return;
+		loaded.current = { id: active.id, revision };
+		// Loading is not an edit: it must not autosave.
+		editor.commands.setContent(active.content, { emitUpdate: false });
+		// A fresh state drops the undo history, so undo cannot bring another note's text here.
+		const { doc, plugins } = editor.state;
+		editor.view.updateState(EditorState.create({ doc, plugins }));
+		if (previous?.id !== active.id) editor.commands.focus("end");
+	}, [active, revision, editor]);
 
 	// When the settings modal closes, hand focus back to the editor so typing
 	// resumes naturally instead of landing on a removed DOM node.
@@ -168,12 +168,6 @@ export function Editor() {
 		}
 		prevSettingsOpen.current = settingsOpen;
 	}, [settingsOpen, editor, active]);
-
-	useEffect(() => {
-		return () => {
-			if (debounceRef.current) clearTimeout(debounceRef.current);
-		};
-	}, []);
 
 	return (
 		<div className="flex h-full flex-col">
@@ -208,7 +202,7 @@ export function Editor() {
 						onClick={() => void createNote()}
 						className="flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] active:opacity-90"
 					>
-						<PlusSignIcon className="h-4 w-4" />
+						<Icon name="plus" className="h-4 w-4" />
 						New note
 					</button>
 				</div>

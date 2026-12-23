@@ -35,8 +35,9 @@ pub fn get_board(state: State<AppState>) -> AppResult<BoardState> {
     board.get()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_board(state: State<AppState>, board: BoardState) -> AppResult<()> {
+    let _vault = state.sync.lock_vault();
     let cfg = state.config.load()?;
     let store = BoardStore::new(std::path::PathBuf::from(cfg.vault_path));
     store.save(&board)
@@ -97,25 +98,37 @@ pub fn get_note(state: State<AppState>, id: String) -> AppResult<Note> {
     notes.get(&id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_note(state: State<AppState>) -> AppResult<Note> {
+    let _vault = state.sync.lock_vault();
     let cfg = state.config.load()?;
     let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
     notes.create()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_note(state: State<AppState>, note: Note) -> AppResult<()> {
+    let _vault = state.sync.lock_vault();
     let cfg = state.config.load()?;
     let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
-    notes.write(&note)
+    notes.save(note)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_note(state: State<AppState>, id: String) -> AppResult<()> {
+    let _vault = state.sync.lock_vault();
     let cfg = state.config.load()?;
     let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
     notes.delete(&id)
+}
+
+/// Pin exactly these notes, in this order. Covers pin, unpin and reorder.
+#[tauri::command(async)]
+pub fn set_pinned_notes(state: State<AppState>, ids: Vec<String>) -> AppResult<()> {
+    let _vault = state.sync.lock_vault();
+    let cfg = state.config.load()?;
+    let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
+    notes.set_pinned(&ids)
 }
 
 /// Persist a pasted image into the vault's asset folder and return the
@@ -155,6 +168,12 @@ pub fn save_crash_report(state: State<AppState>, report: String) -> AppResult<()
     writeln!(file, "---\n{report}")
         .map_err(|e| AppError::Io(format!("write crash.log: {e}")))?;
     Ok(())
+}
+
+/// PNG data URLs of the named macOS system symbols, for the UI's icons.
+#[tauri::command]
+pub fn system_symbols(names: Vec<String>) -> AppResult<std::collections::HashMap<String, String>> {
+    crate::symbols::render(names)
 }
 
 #[tauri::command]

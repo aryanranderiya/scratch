@@ -1,8 +1,4 @@
-import {
-	Cancel02Icon,
-	GitPullRequestIcon,
-	Tick02Icon,
-} from "hugeicons-react";
+import { Icon } from "../components/ui/Icon";
 import type { PrItem, PrState } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -10,9 +6,7 @@ import { cn } from "../lib/utils";
  * GitHub-style PR icon color: green for an open PR, grey for a draft, purple
  * for a merged PR, red for a closed (unmerged) PR — matching GitHub's UI.
  */
-export function prIconColor(
-	pr: Pick<PrItem, "isDraft" | "state">,
-): string {
+export function prIconColor(pr: Pick<PrItem, "isDraft" | "state">): string {
 	if (pr.state === "merged") return "var(--merged)";
 	if (pr.state === "closed") return "var(--danger)";
 	return pr.isDraft ? "var(--ink-tertiary)" : "var(--success)";
@@ -23,9 +17,15 @@ export function PrIcon({
 	mentioned,
 	className,
 	color,
-}: { pr: Pick<PrItem, "isDraft" | "state">; mentioned?: boolean; className?: string; color?: string }) {
+}: {
+	pr: Pick<PrItem, "isDraft" | "state">;
+	mentioned?: boolean;
+	className?: string;
+	color?: string;
+}) {
 	return (
-		<GitPullRequestIcon
+		<Icon
+			name={pr.state === "merged" ? "merged" : "pull-request"}
 			className={cn("shrink-0", className)}
 			style={{ color: color ?? (mentioned ? "var(--accent)" : prIconColor(pr)) }}
 		/>
@@ -62,7 +62,8 @@ export function CiStatusIcon({
 }: { status: PrItem["checkStatus"]; className?: string }) {
 	if (status === "success") {
 		return (
-			<Tick02Icon
+			<Icon
+				name="check"
 				className={cn("shrink-0", className)}
 				style={{ color: "var(--success)" }}
 			/>
@@ -70,10 +71,7 @@ export function CiStatusIcon({
 	}
 	if (status === "failure") {
 		return (
-			<Cancel02Icon
-				className={cn("shrink-0", className)}
-				style={{ color: "var(--danger)" }}
-			/>
+			<Icon name="close" className={cn("shrink-0", className)} style={{ color: "var(--danger)" }} />
 		);
 	}
 	if (status === "pending") {
@@ -97,7 +95,7 @@ export function PrRepoRef({
 	numberClassName,
 	showOrg = true,
 }: { pr: PrItem; className?: string; numberClassName?: string; showOrg?: boolean }) {
-	const repoName = showOrg ? pr.repo : pr.repo.split("/").pop() ?? pr.repo;
+	const repoName = showOrg ? pr.repo : (pr.repo.split("/").pop() ?? pr.repo);
 	return (
 		<span className={cn("inline-flex items-baseline gap-1", className)}>
 			<span className="truncate">{repoName}</span>

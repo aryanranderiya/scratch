@@ -19,6 +19,7 @@ export interface NoteMeta {
 	updatedAt: number;
 	createdAt: number;
 	pinned: boolean;
+	pinOrder: number | null;
 }
 
 export interface Note {
@@ -28,6 +29,7 @@ export interface Note {
 	updatedAt: number;
 	createdAt: number;
 	pinned: boolean;
+	pinOrder: number | null;
 }
 
 export type CheckStatus = "success" | "failure" | "pending" | null;

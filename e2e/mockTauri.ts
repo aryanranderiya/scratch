@@ -85,6 +85,7 @@ export const tauriMockInitScript = `
             updatedAt: n.updatedAt,
             createdAt: n.createdAt,
             pinned: n.pinned,
+            pinOrder: n.pinOrder ?? null,
           }));
         }
         case "get_note":
@@ -97,11 +98,21 @@ export const tauriMockInitScript = `
         }
         case "save_note": {
           const idx = store.notes.findIndex((n) => n.id === args.note.id);
-          const updated = { ...args.note, updatedAt: Math.floor(Date.now()/1000) };
+          if (store.saveDelayMs) await new Promise((r) => setTimeout(r, store.saveDelayMs));
+          // Like the backend: a save never changes an existing note's pin.
+          const old = store.notes[idx] ?? args.note;
+          const updated = { ...args.note, pinned: old.pinned, pinOrder: old.pinOrder ?? null };
           if (idx >= 0) store.notes[idx] = updated;
           else store.notes.push(updated);
           return null;
         }
+        case "set_pinned_notes":
+          for (const n of store.notes) {
+            const index = args.ids.indexOf(n.id);
+            n.pinned = index >= 0;
+            n.pinOrder = index >= 0 ? index : null;
+          }
+          return null;
         case "delete_note":
           store.notes = store.notes.filter((n) => n.id !== args.id);
           return null;
@@ -121,9 +132,14 @@ export const tauriMockInitScript = `
           return null;
         case "save_image":
           return "scratch-assets/mock-" + (store.nextId++) + "." + (args.ext || "png");
+        case "system_symbols":
+          return window.__symbols ?? {};
         case "list_orgs":
           return [];
         case "sync_now":
+          if (store.onSync) store.onSync(store);
+          if (store.syncError) throw store.syncError;
+          return JSON.parse(JSON.stringify(store.sync));
         case "sync_status":
           return JSON.parse(JSON.stringify(store.sync));
         default:

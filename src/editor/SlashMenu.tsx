@@ -1,16 +1,7 @@
 import type { Editor, Range } from "@tiptap/core";
-import {
-	CheckListIcon,
-	CodeSquareIcon,
-	HeadingIcon,
-	ListViewIcon,
-	QuoteUpIcon,
-	TextAlignCenterIcon,
-	TextAlignLeftIcon,
-	TextAlignRightIcon,
-} from "hugeicons-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { Icon } from "../components/ui/Icon";
 import { cn } from "../lib/utils";
 
 export interface SlashItem {
@@ -28,28 +19,28 @@ export function getSlashItems(): SlashItem[] {
 		{
 			title: "Heading 1",
 			description: "Big section heading",
-			icon: <HeadingIcon className="h-4 w-4" />,
+			icon: <Icon name="heading" className="h-4 w-4" />,
 			keywords: "h1 title heading",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleHeading({ level: 1 }).run(),
 		},
 		{
 			title: "Heading 2",
 			description: "Medium section heading",
-			icon: <HeadingIcon className="h-4 w-4" />,
+			icon: <Icon name="heading" className="h-4 w-4" />,
 			keywords: "h2 heading",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleHeading({ level: 2 }).run(),
 		},
 		{
 			title: "Heading 3",
 			description: "Small section heading",
-			icon: <HeadingIcon className="h-4 w-4" />,
+			icon: <Icon name="heading" className="h-4 w-4" />,
 			keywords: "h3 heading",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleHeading({ level: 3 }).run(),
 		},
 		{
 			title: "Task list",
 			description: "Todo list with checkboxes",
-			icon: <CheckListIcon className="h-4 w-4" />,
+			icon: <Icon name="task-list" className="h-4 w-4" />,
 			keywords: "todo checkbox task",
 			run: (e, range) => {
 				e.chain().focus().deleteRange(range).toggleTaskList().run();
@@ -58,7 +49,7 @@ export function getSlashItems(): SlashItem[] {
 		{
 			title: "PR checklist",
 			description: "Predefined QA checklist for a pull request",
-			icon: <CheckListIcon className="h-4 w-4" />,
+			icon: <Icon name="pr-checklist" className="h-4 w-4" />,
 			keywords: "pr pull request qa checklist tested reviewed",
 			run: (e, range) => {
 				e.chain()
@@ -81,49 +72,49 @@ export function getSlashItems(): SlashItem[] {
 		{
 			title: "Bullet list",
 			description: "Simple bullet points",
-			icon: <ListViewIcon className="h-4 w-4" />,
+			icon: <Icon name="bullet-list" className="h-4 w-4" />,
 			keywords: "bullet ul list",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleBulletList().run(),
 		},
 		{
 			title: "Quote",
 			description: "Quote text",
-			icon: <QuoteUpIcon className="h-4 w-4" />,
+			icon: <Icon name="quote" className="h-4 w-4" />,
 			keywords: "quote blockquote",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleBlockquote().run(),
 		},
 		{
 			title: "Code block",
 			description: "Code with syntax highlighting",
-			icon: <CodeSquareIcon className="h-4 w-4" />,
+			icon: <Icon name="code" className="h-4 w-4" />,
 			keywords: "code block",
 			run: (e, range) => e.chain().focus().deleteRange(range).toggleCodeBlock().run(),
 		},
 		{
 			title: "Align left",
 			description: "Align text left",
-			icon: <TextAlignLeftIcon className="h-4 w-4" />,
+			icon: <Icon name="align-left" className="h-4 w-4" />,
 			keywords: "align left",
 			run: (e, range) => e.chain().focus().deleteRange(range).setTextAlign("left").run(),
 		},
 		{
 			title: "Align center",
 			description: "Center text",
-			icon: <TextAlignCenterIcon className="h-4 w-4" />,
+			icon: <Icon name="align-center" className="h-4 w-4" />,
 			keywords: "align center",
 			run: (e, range) => e.chain().focus().deleteRange(range).setTextAlign("center").run(),
 		},
 		{
 			title: "Align right",
 			description: "Align text right",
-			icon: <TextAlignRightIcon className="h-4 w-4" />,
+			icon: <Icon name="align-right" className="h-4 w-4" />,
 			keywords: "align right",
 			run: (e, range) => e.chain().focus().deleteRange(range).setTextAlign("right").run(),
 		},
 		{
 			title: "Link a pull request",
 			description: "Type @ to search and link a PR",
-			icon: <QuoteUpIcon className="h-4 w-4" />,
+			icon: <Icon name="pull-request" className="h-4 w-4" />,
 			keywords: "pr pull request link github",
 			run: (e, range) => {
 				e.chain().focus().deleteRange(range).insertContent("@").run();

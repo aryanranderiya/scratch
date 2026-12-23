@@ -22,7 +22,7 @@ for (const { w, h } of [
 		}
 
 		// open sidebar and verify it fits + scrolls
-		await page.getByTitle("All notes").click();
+		await page.getByRole("button", { name: "Show sidebar" }).click();
 		await page.waitForTimeout(300);
 		const sidebarAudit = await page.evaluate(() => {
 			const issues: string[] = [];

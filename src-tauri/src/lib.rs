@@ -6,6 +6,7 @@ pub mod error;
 pub mod github;
 pub mod models;
 pub mod notes;
+pub mod symbols;
 pub mod sync;
 
 use board::BoardStore;
@@ -116,8 +117,10 @@ pub fn build_app<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             create_note,
             save_note,
             delete_note,
+            set_pinned_notes,
             save_image,
             save_crash_report,
+            system_symbols,
             get_board,
             save_board,
             get_github_user,

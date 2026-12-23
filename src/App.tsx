@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { CrashLogModal } from "./components/CrashLogModal";
 import { Onboarding } from "./components/Onboarding";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
+import { UndoDelete } from "./components/UndoDelete";
 import { Spinner } from "./components/ui/Spinner";
-import { bindThemeListener, useAppStore } from "./store";
+import { bindThemeListener, bindWideListener, useAppStore } from "./store";
 
 // Editor (TipTap + prosemirror) and Board (dnd-kit) are the heavy parts of the
 // app. Lazy-load them so the shell paints before they parse and initialize.
@@ -26,13 +27,16 @@ export default function App() {
 	const bootstrap = useAppStore((s) => s.bootstrap);
 	const view = useAppStore((s) => s.view);
 	const setView = useAppStore((s) => s.setView);
+	const toggleSidebar = useAppStore((s) => s.toggleSidebar);
+	const createNote = useAppStore((s) => s.createNote);
 
 	useEffect(() => {
 		void bootstrap();
 		bindThemeListener();
+		bindWideListener();
 	}, [bootstrap]);
 
-	// Cmd+1 / Cmd+2 switch between scratchpad and kanban.
+	// Cmd+1 / Cmd+2 switch views, Cmd+\\ toggles the sidebar, Cmd+N adds a note.
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (!e.metaKey && !e.ctrlKey) return;
@@ -42,11 +46,17 @@ export default function App() {
 			} else if (e.key === "2") {
 				e.preventDefault();
 				setView("board");
+			} else if (e.key === "\\") {
+				e.preventDefault();
+				toggleSidebar();
+			} else if (e.key === "n") {
+				e.preventDefault();
+				void createNote();
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [setView]);
+	}, [setView, toggleSidebar, createNote]);
 
 	if (!ready || !config) {
 		return (
@@ -66,14 +76,17 @@ export default function App() {
 	}
 
 	return (
-		<div className="flex h-full flex-col overflow-hidden bg-[var(--surface)]">
-			<TopBar />
-			<main className="min-h-0 flex-1">
-				<Suspense fallback={<LazyFallback />}>
-					{view === "board" ? <Board /> : <Editor />}
-				</Suspense>
-			</main>
+		<div className="flex h-full overflow-hidden bg-[var(--surface)]">
 			<Sidebar />
+			<div className="flex min-w-0 flex-1 flex-col">
+				<TopBar />
+				<main className="min-h-0 flex-1">
+					<Suspense fallback={<LazyFallback />}>
+						{view === "board" ? <Board /> : <Editor />}
+					</Suspense>
+				</main>
+			</div>
+			<UndoDelete />
 			<SettingsModal />
 			<CrashLogModal />
 		</div>

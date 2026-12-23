@@ -1,6 +1,6 @@
-import { Cancel01Icon } from "hugeicons-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 interface ModalProps {
 	open: boolean;
@@ -86,7 +86,7 @@ export function Modal({ open, onClose, title, children, width = "max-w-md" }: Mo
 					<div className="mb-4 flex shrink-0 items-center justify-between">
 						<h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
 						<Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-							<Cancel01Icon className="h-4 w-4" />
+							<Icon name="close" className="h-4 w-4" />
 						</Button>
 					</div>
 				)}

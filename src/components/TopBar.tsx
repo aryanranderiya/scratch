@@ -1,29 +1,23 @@
-import {
-	ArrowUp01Icon,
-	Delete01Icon,
-	MoreHorizontalIcon,
-	PanelLeftIcon,
-	PinIcon,
-	PlusSignIcon,
-	Refresh01Icon,
-	Settings02Icon,
-} from "hugeicons-react";
 import { useMemo, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { useAppStore } from "../store";
 import { BoardRepoFilter } from "./BoardRepoFilter";
+import { SidebarToggle, useSidebarOpen } from "./SidebarToggle";
 import { SyncIndicator } from "./SyncIndicator";
 import { Dropdown } from "./ui/Dropdown";
+import { Icon } from "./ui/Icon";
 
 export function TopBar() {
 	const active = useAppStore((s) => s.active);
+	const wide = useAppStore((s) => s.wide);
 	const updateActive = useAppStore((s) => s.updateActive);
 	const saveActive = useAppStore((s) => s.saveActive);
 	const deleteNote = useAppStore((s) => s.deleteNote);
 	const createNote = useAppStore((s) => s.createNote);
 	const togglePin = useAppStore((s) => s.togglePin);
 	const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
-	const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
+	const sidebarDocked = useSidebarOpen() && wide;
+	const pinned = useAppStore((s) => s.notes.some((n) => n.id === s.activeId && n.pinned));
 	const view = useAppStore((s) => s.view);
 	const setView = useAppStore((s) => s.setView);
 	const prGroups = useAppStore((s) => s.prGroups);
@@ -39,37 +33,43 @@ export function TopBar() {
 	}, [prGroups]);
 
 	const [editing, setEditing] = useState(false);
-	const titleRef = useRef<HTMLInputElement>(null);
+	const titleBeforeEdit = useRef("");
 
 	const commitTitle = () => {
 		setEditing(false);
+		if (active && !active.title.trim()) updateActive({ title: "Untitled" });
 		void saveActive();
 	};
 
 	const startEditing = () => {
 		if (!active) {
+			titleBeforeEdit.current = "Untitled";
 			void createNote().then(() => {
 				setEditing(true);
 			});
 			return;
 		}
+		titleBeforeEdit.current = active.title;
 		setEditing(true);
 	};
 
 	const title = active?.title ?? "Untitled";
 
 	return (
-		<header className="drag-header flex h-11 shrink-0 items-center gap-1 pr-2">
-			{/* Note title takes the full width; tabs sit on the right. */}
+		<header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-1 pr-2">
+			{/* The title is only as wide as its text; the space after it drags the window. */}
 			<div
-				className="drag-header-pad flex min-w-0 flex-1 items-center gap-1.5"
+				className={cn(
+					"flex h-full min-w-0 flex-1 items-center gap-1",
+					sidebarDocked ? "pl-3" : "drag-header-pad pl-2",
+				)}
 				data-tauri-drag-region
 			>
+				{!sidebarDocked && <SidebarToggle />}
 				{view === "notes" &&
 					(editing ? (
 						<input
 							ref={(el) => {
-								titleRef.current = el;
 								if (el) el.focus();
 							}}
 							value={active?.title ?? ""}
@@ -78,8 +78,8 @@ export function TopBar() {
 							onKeyDown={(e) => {
 								if (e.key === "Enter") commitTitle();
 								if (e.key === "Escape") {
-									updateActive({ title });
-									commitTitle();
+									updateActive({ title: titleBeforeEdit.current });
+									setEditing(false);
 								}
 							}}
 							className="h-7 min-w-0 flex-1 bg-transparent text-[13px] font-semibold tracking-tight outline-none"
@@ -92,11 +92,12 @@ export function TopBar() {
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={startEditing}
 							onDoubleClick={(e) => e.preventDefault()}
-							className="h-7 min-w-0 flex-1 truncate rounded px-1 text-left text-[13px] font-semibold tracking-tight transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]"
+							className="h-7 min-w-0 truncate rounded px-1 text-left text-[13px] font-semibold tracking-tight transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]"
 						>
 							{title}
 						</button>
 					))}
+				<div data-tauri-drag-region className="h-full min-w-5 flex-1" />
 			</div>
 
 			<div className="flex shrink-0 items-center gap-1.5">
@@ -113,8 +114,8 @@ export function TopBar() {
 								: "text-[var(--ink-secondary)] hover:text-[var(--ink)]",
 						)}
 					>
-						<span className="hidden min-[360px]:inline">Scratchpad</span>
-						<span className="min-[360px]:hidden">Notes</span>
+						<span className="hidden min-[480px]:inline">Scratchpad</span>
+						<span className="min-[480px]:hidden">Notes</span>
 					</button>
 					<button
 						type="button"
@@ -136,40 +137,19 @@ export function TopBar() {
 			<div className="flex shrink-0 items-center gap-0.5">
 				{view === "board" && (
 					<span className="mr-1 hidden items-center gap-1 text-[11px] text-tertiary min-[420px]:flex">
-						<Refresh01Icon className="h-3 w-3" />
+						<Icon name="refresh" className="h-3 w-3" />
 						Auto-syncs
 					</span>
 				)}
 				{view === "notes" && (
-					<>
-						<button
-							type="button"
-							title="New note"
-							onClick={() => void createNote()}
-							className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]"
-						>
-							<PlusSignIcon className="h-4 w-4" />
-						</button>
-						<button
-							type="button"
-							title={
-								config?.toolbarCollapsed
-									? "Show formatting toolbar"
-									: "Hide formatting toolbar"
-							}
-							onClick={() => void persistToolbarCollapsed(!config?.toolbarCollapsed)}
-							className={cn(
-								"hidden h-7 w-7 items-center justify-center rounded-md transition-colors min-[360px]:flex",
-								config?.toolbarCollapsed
-									? "bg-[var(--accent-soft)] text-[var(--accent)]"
-									: "text-[var(--ink-secondary)] hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]",
-							)}
-						>
-							<ArrowUp01Icon
-								className={cn("h-4 w-4", config?.toolbarCollapsed && "rotate-180")}
-							/>
-						</button>
-					</>
+					<button
+						type="button"
+						title="New note"
+						onClick={() => void createNote()}
+						className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]"
+					>
+						<Icon name="plus" className="h-4 w-4" />
+					</button>
 				)}
 				<Dropdown
 					trigger={
@@ -178,7 +158,7 @@ export function TopBar() {
 							title={view === "notes" ? "Note options" : "Board options"}
 							className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]"
 						>
-							<MoreHorizontalIcon className="h-4 w-4" />
+							<Icon name="more" className="h-4 w-4" />
 						</button>
 					}
 					items={[
@@ -186,18 +166,24 @@ export function TopBar() {
 							? [
 									{
 										key: "pin",
-										label: active?.pinned ? "Unpin note" : "Pin note",
-										icon: <PinIcon className="h-4 w-4" />,
+										label: pinned ? "Unpin note" : "Pin note",
+										icon: <Icon name="pin" className="h-4 w-4" />,
 										onClick: () => {
 											if (active) void togglePin(active.id);
 										},
+									},
+									{
+										key: "toolbar",
+										label: config?.toolbarCollapsed ? "Show formatting" : "Hide formatting",
+										icon: <Icon name="format" />,
+										onClick: () => void persistToolbarCollapsed(!config?.toolbarCollapsed),
 									},
 								]
 							: []),
 						{
 							key: "settings",
 							label: "Settings",
-							icon: <Settings02Icon className="h-4 w-4" />,
+							icon: <Icon name="settings" className="h-4 w-4" />,
 							onClick: () => setSettingsOpen(true),
 						},
 						...(view === "notes"
@@ -205,7 +191,7 @@ export function TopBar() {
 									{
 										key: "delete",
 										label: "Delete note",
-										icon: <Delete01Icon className="h-4 w-4" />,
+										icon: <Icon name="trash" className="h-4 w-4" />,
 										onClick: () => {
 											if (active) void deleteNote(active.id);
 										},
@@ -216,14 +202,6 @@ export function TopBar() {
 							: []),
 					]}
 				/>
-				<button
-					type="button"
-					title="All notes"
-					onClick={() => setSidebarOpen(true)}
-					className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]"
-				>
-					<PanelLeftIcon className="h-4 w-4" />
-				</button>
 			</div>
 		</header>
 	);

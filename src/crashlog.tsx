@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode, useState } from "react";
-import { Copy01Icon } from "hugeicons-react";
 import { create } from "zustand";
+import { Icon } from "./components/ui/Icon";
 
 export interface CrashInfo {
 	message: string;
@@ -22,7 +22,11 @@ export const useCrashLog = create<CrashLogState>((set) => ({
 
 function describeError(error: unknown): CrashInfo {
 	if (error instanceof Error) {
-		return { message: error.message || String(error), stack: error.stack ?? "", at: new Date().toISOString() };
+		return {
+			message: error.message || String(error),
+			stack: error.stack ?? "",
+			at: new Date().toISOString(),
+		};
 	}
 	return {
 		message: typeof error === "string" ? error : JSON.stringify(error),
@@ -34,16 +38,18 @@ function describeError(error: unknown): CrashInfo {
 /** Persist a crash report to crash.log in the app config dir (fire-and-forget). */
 function persistReport(info: CrashInfo) {
 	const text = `Scratch crash report\noccurred at: ${info.at}\n\n${info.message}\n\n${info.stack}`;
-	void import("./lib/api").then(({ api }) => api.saveCrashReport(text)).catch(() => {
-		// If the crash broke IPC, fall back to localStorage so the report survives.
-		try {
-			const prev = JSON.parse(localStorage.getItem("scratch-crash-log") ?? "[]") as CrashInfo[];
-			prev.push(info);
-			localStorage.setItem("scratch-crash-log", JSON.stringify(prev.slice(-5)));
-		} catch {
-			/* no storage either */
-		}
-	});
+	void import("./lib/api")
+		.then(({ api }) => api.saveCrashReport(text))
+		.catch(() => {
+			// If the crash broke IPC, fall back to localStorage so the report survives.
+			try {
+				const prev = JSON.parse(localStorage.getItem("scratch-crash-log") ?? "[]") as CrashInfo[];
+				prev.push(info);
+				localStorage.setItem("scratch-crash-log", JSON.stringify(prev.slice(-5)));
+			} catch {
+				/* no storage either */
+			}
+		});
 }
 
 /** Capture uncaught errors + promise rejections into the crash log. */
@@ -142,7 +148,7 @@ export function CrashLogFallback() {
 					onClick={copy}
 					className="flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
 				>
-					<Copy01Icon className="h-3.5 w-3.5" />
+					<Icon name="copy" className="h-3.5 w-3.5" />
 					{copied ? "Copied!" : "Copy crash report"}
 				</button>
 				<button

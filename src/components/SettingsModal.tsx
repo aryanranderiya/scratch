@@ -1,18 +1,11 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import {
-	CheckmarkCircle01Icon,
-	CloudIcon,
-	GithubIcon,
-	PlusSignIcon,
-	RefreshIcon,
-	StarIcon,
-} from "hugeicons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { openUrl } from "../lib/open";
 import type { AppConfig, RepoChoice } from "../lib/types";
 import { useAppStore } from "../store";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { Input } from "./ui/Input";
 import { Modal } from "./ui/Modal";
 import { Spinner } from "./ui/Spinner";
@@ -210,7 +203,7 @@ export function SettingsModal() {
 
 					{connected && (
 						<p className="flex items-center gap-1 text-[11px] font-medium text-[var(--success)]">
-							<CheckmarkCircle01Icon className="h-3 w-3" />
+							<Icon name="check-circle-fill" className="h-3 w-3" />
 							Connected as {config?.githubLogin}
 						</p>
 					)}
@@ -238,7 +231,10 @@ export function SettingsModal() {
 									className="group flex items-center gap-1 text-[12px] text-tertiary transition-colors hover:text-[var(--accent)]"
 								>
 									{config.notesRepo}
-									<GithubIcon className="h-3 w-3 transition-colors group-hover:text-[var(--accent)]" />
+									<Icon
+										name="open"
+										className="h-3 w-3 transition-colors group-hover:text-[var(--accent)]"
+									/>
 								</button>
 							</div>
 							<Button variant="secondary" size="sm" onClick={() => void useRepo("")}>
@@ -255,7 +251,7 @@ export function SettingsModal() {
 								{creatingRepo ? (
 									<Spinner className="h-4 w-4" />
 								) : (
-									<PlusSignIcon className="h-4 w-4" />
+									<Icon name="plus" className="h-4 w-4" />
 								)}
 								Create private scratch-notes repo
 							</Button>
@@ -313,7 +309,7 @@ export function SettingsModal() {
 					{icloudVaultPath && (
 						<div className="flex items-center justify-between gap-3">
 							<div className="flex items-center gap-2">
-								<CloudIcon className="h-4 w-4 text-[var(--ink-secondary)]" />
+								<Icon name="icloud" className="h-4 w-4 text-[var(--ink-secondary)]" />
 								<div>
 									<div className="text-[13px]">iCloud Drive sync</div>
 									<p className="text-[11px] text-tertiary">
@@ -343,106 +339,108 @@ export function SettingsModal() {
 							<option value={1800}>Every 30 minutes</option>
 						</select>
 						<Button variant="secondary" onClick={() => void syncNow()}>
-							<RefreshIcon className="h-4 w-4" />
+							<Icon name="sync" className="h-4 w-4" />
 							Sync now
 						</Button>
 					</div>
 				</SettingsCard>
 
 				{connected && config?.githubToken && (
-						<SettingsCard
-							title="Organizations"
-							description="Hidden orgs and repos are excluded from the @ PR picker; favorites sort to the top."
-						>
-							{orgsLoading ? (
-								<div className="flex items-center gap-2 py-1 text-[13px] text-tertiary">
-									<Spinner className="h-3.5 w-3.5" />
-									Loading organizations...
-								</div>
-							) : (
-								<ul className="space-y-1">
-									{sortedOrgs.map((org) => {
-										const hidden = config.hiddenOrgs.includes(org);
-										const favorite = config.favoriteOrgs.includes(org);
-										const orgRepos = reposByOrg.get(org) ?? [];
-										return (
-											<li key={org} className="rounded-lg px-1 py-1">
-												<div className="flex items-center justify-between gap-2">
-													<span className="min-w-0 truncate text-[13px]">{org}</span>
-													<span className="flex shrink-0 items-center gap-2">
-														<button
-															type="button"
-															role="switch"
-															aria-checked={!hidden}
-															title={hidden ? `Show ${org} in PR search` : `Hide ${org} from PR search`}
-															onClick={() => void toggleOrgHidden(org)}
-															className="flex h-6 w-10 items-center rounded-full transition-colors duration-200"
-															style={{
-																background: hidden ? "var(--surface-hover)" : "var(--accent)",
-																justifyContent: hidden ? "flex-start" : "flex-end",
-															}}
-														>
-															<span className="mx-0.5 h-5 w-5 rounded-full bg-white shadow-1" />
-														</button>
-														<Button
-															variant="ghost"
-															size="icon"
-															title={favorite ? "Unfavorite" : "Favorite"}
-															aria-label={`${favorite ? "Unfavorite" : "Favorite"} ${org}`}
-															onClick={() => void toggleOrgFavorite(org)}
-															className={
-																favorite
-																	? "text-[var(--warning)] hover:text-[var(--warning)]"
-																	: undefined
-															}
-														>
-															<StarIcon className="h-4 w-4" />
-														</Button>
-													</span>
-												</div>
-												{!hidden && orgRepos.length > 0 && (
-													<ul className="mt-1 space-y-0.5 border-l border-[var(--separator)] pl-3">
-														{orgRepos.map((repo) => {
-															const repoHidden = config.hiddenRepos.includes(repo);
-															return (
-																<li
-																	key={repo}
-																	className="flex items-center justify-between gap-2 py-0.5"
+					<SettingsCard
+						title="Organizations"
+						description="Hidden orgs and repos are excluded from the @ PR picker; favorites sort to the top."
+					>
+						{orgsLoading ? (
+							<div className="flex items-center gap-2 py-1 text-[13px] text-tertiary">
+								<Spinner className="h-3.5 w-3.5" />
+								Loading organizations...
+							</div>
+						) : (
+							<ul className="space-y-1">
+								{sortedOrgs.map((org) => {
+									const hidden = config.hiddenOrgs.includes(org);
+									const favorite = config.favoriteOrgs.includes(org);
+									const orgRepos = reposByOrg.get(org) ?? [];
+									return (
+										<li key={org} className="rounded-lg px-1 py-1">
+											<div className="flex items-center justify-between gap-2">
+												<span className="min-w-0 truncate text-[13px]">{org}</span>
+												<span className="flex shrink-0 items-center gap-2">
+													<button
+														type="button"
+														role="switch"
+														aria-checked={!hidden}
+														title={
+															hidden ? `Show ${org} in PR search` : `Hide ${org} from PR search`
+														}
+														onClick={() => void toggleOrgHidden(org)}
+														className="flex h-6 w-10 items-center rounded-full transition-colors duration-200"
+														style={{
+															background: hidden ? "var(--surface-hover)" : "var(--accent)",
+															justifyContent: hidden ? "flex-start" : "flex-end",
+														}}
+													>
+														<span className="mx-0.5 h-5 w-5 rounded-full bg-white shadow-1" />
+													</button>
+													<Button
+														variant="ghost"
+														size="icon"
+														title={favorite ? "Unfavorite" : "Favorite"}
+														aria-label={`${favorite ? "Unfavorite" : "Favorite"} ${org}`}
+														onClick={() => void toggleOrgFavorite(org)}
+														className={
+															favorite
+																? "text-[var(--warning)] hover:text-[var(--warning)]"
+																: undefined
+														}
+													>
+														<Icon name="star" className="h-4 w-4" />
+													</Button>
+												</span>
+											</div>
+											{!hidden && orgRepos.length > 0 && (
+												<ul className="mt-1 space-y-0.5 border-l border-[var(--separator)] pl-3">
+													{orgRepos.map((repo) => {
+														const repoHidden = config.hiddenRepos.includes(repo);
+														return (
+															<li
+																key={repo}
+																className="flex items-center justify-between gap-2 py-0.5"
+															>
+																<span className="min-w-0 truncate text-[12px] text-[var(--ink-secondary)]">
+																	{repo.replace(`${org}/`, "")}
+																</span>
+																<button
+																	type="button"
+																	role="switch"
+																	aria-checked={!repoHidden}
+																	title={
+																		repoHidden
+																			? `Show ${repo} in PR search`
+																			: `Hide ${repo} from PR search`
+																	}
+																	onClick={() => void toggleRepoHidden(repo)}
+																	className="flex h-5 w-8 items-center rounded-full transition-colors duration-200"
+																	style={{
+																		background: repoHidden
+																			? "var(--surface-hover)"
+																			: "var(--accent)",
+																		justifyContent: repoHidden ? "flex-start" : "flex-end",
+																	}}
 																>
-																	<span className="min-w-0 truncate text-[12px] text-[var(--ink-secondary)]">
-																		{repo.replace(`${org}/`, "")}
-																	</span>
-																	<button
-																		type="button"
-																		role="switch"
-																		aria-checked={!repoHidden}
-																		title={
-																			repoHidden
-																				? `Show ${repo} in PR search`
-																				: `Hide ${repo} from PR search`
-																		}
-																		onClick={() => void toggleRepoHidden(repo)}
-																		className="flex h-5 w-8 items-center rounded-full transition-colors duration-200"
-																		style={{
-																			background: repoHidden
-																				? "var(--surface-hover)"
-																				: "var(--accent)",
-																			justifyContent: repoHidden ? "flex-start" : "flex-end",
-																		}}
-																	>
-																		<span className="mx-0.5 h-4 w-4 rounded-full bg-white shadow-1" />
-																	</button>
-																</li>
-															);
-														})}
-													</ul>
-												)}
-											</li>
-										);
-									})}
-								</ul>
-							)}
-						</SettingsCard>
+																	<span className="mx-0.5 h-4 w-4 rounded-full bg-white shadow-1" />
+																</button>
+															</li>
+														);
+													})}
+												</ul>
+											)}
+										</li>
+									);
+								})}
+							</ul>
+						)}
+					</SettingsCard>
 				)}
 
 				<SettingsCard title="Appearance">

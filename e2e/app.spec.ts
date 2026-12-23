@@ -17,7 +17,7 @@ test("boots into the compact scratchpad with unified top bar", async ({ page }) 
 	await expect(header.getByTitle("Note options")).toBeVisible();
 	await expect(header.getByTitle("New note")).toBeVisible();
 	await expect(header.getByTitle("Kanban")).toBeVisible();
-	await expect(header.getByTitle("All notes")).toBeVisible();
+	await expect(header.getByRole("button", { name: "Show sidebar" })).toBeVisible();
 	await expect(header.getByText("Untitled")).toBeVisible();
 });
 
@@ -48,7 +48,7 @@ test("sidebar lists and selects notes", async ({ page }) => {
 	await editor.click();
 	await editor.pressSequentially("First note content");
 
-	await page.getByTitle("All notes").click();
+	await page.getByRole("button", { name: "Show sidebar" }).click();
 	const sidebar = page.locator("aside");
 	const row = sidebar.locator("button", { hasText: "First note content" });
 	await expect(row).toBeVisible();
@@ -103,7 +103,7 @@ test("@ opens PR autocomplete grouped by state and inserts a card", async ({ pag
 	const mention = page.locator(".tiptap .pr-mention-card").first();
 	await expect(mention).toBeVisible();
 	// Full-width card: icon tile + title row + repo #num row
-	await expect(mention.locator("svg").first()).toBeVisible();
+	await expect(mention.locator("[data-icon]").first()).toBeVisible();
 	const box = await mention.boundingBox();
 	expect(box).not.toBeNull();
 	if (box) {
@@ -182,7 +182,9 @@ test("cmd+a and ctrl+a select the whole note", async ({ page }) => {
 	}
 });
 
-test("refresh shows a spinner inside the button without swapping the list to skeletons", async ({ page }) => {
+test("refresh shows a spinner inside the button without swapping the list to skeletons", async ({
+	page,
+}) => {
 	await page.goto("/");
 	await newNoteButton(page).click();
 	await page.waitForTimeout(300);
@@ -209,10 +211,10 @@ test("refresh shows a spinner inside the button without swapping the list to ske
 	// The list stays (PR cards still visible — no skeleton swap)…
 	await expect(popup.getByText("chore: release master", { exact: true })).toBeVisible();
 	// …and the refresh icon inside the button spins until the fetch resolves.
-	await expect(refreshBtn.locator("svg.animate-spin")).toBeVisible();
+	await expect(refreshBtn.locator("[data-icon].animate-spin")).toBeVisible();
 
 	// After the delay the spinner is gone and the button is re-enabled.
-	await expect(refreshBtn.locator("svg.animate-spin")).toHaveCount(0);
+	await expect(refreshBtn.locator("[data-icon].animate-spin")).toHaveCount(0);
 	await expect(refreshBtn).toBeEnabled();
 	await expect(refreshBtn).toHaveAttribute("title", "Refresh pull requests");
 });
@@ -274,22 +276,24 @@ test("merged and closed PRs show purple/red icons and state chips", async ({ pag
 	// Merged + Closed sections exist at the bottom
 	await expect(popup.getByText("Merged", { exact: true })).toBeVisible();
 	await expect(popup.getByText("Closed", { exact: true })).toBeVisible();
-	// Merged PR icon is purple, closed is red (first svg = the PR icon)
+	// Merged PR icon is purple, closed is red (first icon = the PR icon)
 	await expect(
 		popup
-			.locator("button[title='feat(agents): env-configurable custom dev LLM provider'] svg")
+			.locator("button[title='feat(agents): env-configurable custom dev LLM provider'] [data-icon]")
 			.first(),
 	).toHaveCSS("color", "rgb(130, 80, 223)");
 	await expect(
-		popup.locator("button[title='chore: revert broken config'] svg").first(),
+		popup.locator("button[title='chore: revert broken config'] [data-icon]").first(),
 	).toHaveCSS("color", "rgb(255, 59, 48)");
 
 	// Insert the merged PR card — icon purple + Merged chip
-	await popup.locator("button[title='feat(agents): env-configurable custom dev LLM provider']").click();
+	await popup
+		.locator("button[title='feat(agents): env-configurable custom dev LLM provider']")
+		.click();
 	await page.waitForTimeout(300);
 	const card = page.locator(".tiptap .pr-mention-card").first();
 	await expect(card).toBeVisible();
-	await expect(card.locator("svg").first()).toHaveCSS("color", "rgb(130, 80, 223)");
+	await expect(card.locator("[data-icon]").first()).toHaveCSS("color", "rgb(130, 80, 223)");
 	await expect(card.getByText("Merged", { exact: true })).toBeVisible();
 });
 
@@ -313,12 +317,13 @@ test("formatting toolbar collapses and expands", async ({ page }) => {
 	await newNoteButton(page).click();
 	await page.waitForTimeout(300);
 
-	const boldButton = page.getByRole("button", { name: "B", exact: true });
+	const boldButton = page.getByRole("button", { name: "Bold", exact: true });
 	await expect(boldButton).toBeVisible();
-	await page.getByTitle("Hide formatting toolbar", { exact: true }).click();
+	await page.getByTitle("Note options").click();
+	await page.getByRole("button", { name: "Hide formatting" }).click();
 	await expect(boldButton).toBeHidden();
-	await expect(page.getByTitle("Show formatting toolbar", { exact: true })).toBeVisible();
-	await page.getByTitle("Show formatting toolbar", { exact: true }).click();
+	await page.getByTitle("Note options").click();
+	await page.getByRole("button", { name: "Show formatting" }).click();
 	await expect(boldButton).toBeVisible();
 });
 

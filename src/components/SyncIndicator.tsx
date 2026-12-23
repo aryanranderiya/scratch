@@ -1,11 +1,12 @@
-import { Alert02Icon, CheckmarkCircle02Icon, RefreshIcon } from "hugeicons-react";
 import { useEffect, useRef } from "react";
 import { cn, formatRelative } from "../lib/utils";
 import { useAppStore } from "../store";
+import { Icon } from "./ui/Icon";
 
 export function SyncIndicator() {
 	const sync = useAppStore((s) => s.sync);
 	const syncNow = useAppStore((s) => s.syncNow);
+	const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
 	const config = useAppStore((s) => s.config);
 	const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -21,28 +22,21 @@ export function SyncIndicator() {
 		};
 	}, [interval, syncNow]);
 
-	const syncing = sync?.syncing ?? false;
-	const lastError = sync?.lastError ?? null;
-	const lastSyncedAt = sync?.lastSyncedAt ?? null;
-	const remoteConfigured = sync?.remoteConfigured ?? false;
-
-	// Always show once a remote repo is configured so the sync status is
-	// discoverable: spinner while syncing, red alert on failure, checkmark
-	// when synced, and a neutral clock icon while waiting for the first tick.
-	if (!remoteConfigured) {
-		return null;
-	}
+	const { syncing, lastError, lastSyncedAt, remoteConfigured } = sync;
+	const localOnly = !remoteConfigured && !lastError;
 
 	const title = lastError
 		? `Sync failed: ${lastError} — click to retry`
-		: lastSyncedAt
-			? `Synced ${formatRelative(lastSyncedAt)} — click to sync now`
-			: "Not synced yet — click to sync now";
+		: localOnly
+			? "Notes are only on this computer — click to choose a repo to sync to"
+			: lastSyncedAt
+				? `Synced ${formatRelative(lastSyncedAt)} — click to sync now`
+				: "Not synced yet — click to sync now";
 
 	return (
 		<button
 			type="button"
-			onClick={() => void syncNow()}
+			onClick={() => (localOnly ? setSettingsOpen(true) : void syncNow())}
 			title={title}
 			aria-label={title}
 			className={cn(
@@ -53,13 +47,15 @@ export function SyncIndicator() {
 			)}
 		>
 			{syncing ? (
-				<RefreshIcon className="h-3.5 w-3.5 animate-spin" />
+				<Icon name="sync" className="h-3.5 w-3.5 animate-spin" />
 			) : lastError ? (
-				<Alert02Icon className="h-3.5 w-3.5" />
+				<Icon name="warning" className="h-3.5 w-3.5" />
+			) : localOnly ? (
+				<Icon name="local" className="h-3.5 w-3.5" />
 			) : lastSyncedAt ? (
-				<CheckmarkCircle02Icon className="h-3.5 w-3.5 text-[var(--success)]" />
+				<Icon name="check-circle" className="h-3.5 w-3.5 text-[var(--success)]" />
 			) : (
-				<RefreshIcon className="h-3.5 w-3.5" />
+				<Icon name="sync" className="h-3.5 w-3.5" />
 			)}
 		</button>
 	);

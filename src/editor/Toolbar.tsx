@@ -1,12 +1,5 @@
 import type { Editor } from "@tiptap/react";
-import {
-	CheckListIcon,
-	CodeSquareIcon,
-	Link03Icon,
-	ListViewIcon,
-	QuoteUpIcon,
-	TextStrikethroughIcon,
-} from "hugeicons-react";
+import { Icon } from "../components/ui/Icon";
 import { cn } from "../lib/utils";
 
 interface ToolbarProps {
@@ -109,26 +102,34 @@ export function Toolbar({ editor }: ToolbarProps) {
 
 	return (
 		<div className="flex w-full items-center gap-[1px] overflow-x-auto">
-			<B
+			<IconBtn
 				active={editor.isActive("bold")}
 				onClick={() => editor.chain().focus().toggleBold().run()}
-				title="B"
-			/>
-			<B
+				title="Bold"
+			>
+				<Icon name="bold" className="h-3.5 w-3.5" />
+			</IconBtn>
+			<IconBtn
 				active={editor.isActive("italic")}
 				onClick={() => editor.chain().focus().toggleItalic().run()}
-				title="I"
-			/>
-			<B
+				title="Italic"
+			>
+				<Icon name="italic" className="h-3.5 w-3.5" />
+			</IconBtn>
+			<IconBtn
 				active={editor.isActive("underline")}
 				onClick={() => editor.chain().focus().toggleUnderline().run()}
-				title="U"
-			/>
-			<B
+				title="Underline"
+			>
+				<Icon name="underline" className="h-3.5 w-3.5" />
+			</IconBtn>
+			<IconBtn
 				active={editor.isActive("strike")}
 				onClick={() => editor.chain().focus().toggleStrike().run()}
-				title="S"
-			/>
+				title="Strikethrough"
+			>
+				<Icon name="strikethrough" className="h-3.5 w-3.5" />
+			</IconBtn>
 			<div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--separator)]" />
 			<B
 				active={editor.isActive("heading", { level: 1 })}
@@ -151,48 +152,48 @@ export function Toolbar({ editor }: ToolbarProps) {
 				onClick={() => editor.chain().focus().toggleBulletList().run()}
 				title="Bullet list"
 			>
-				<ListViewIcon className="h-3 w-3" />
+				<Icon name="bullet-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
 				active={editor.isActive("orderedList")}
 				onClick={() => editor.chain().focus().toggleOrderedList().run()}
 				title="Numbered list"
 			>
-				<span className="text-[10px] font-medium">1.</span>
+				<Icon name="numbered-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
 				active={editor.isActive("taskList")}
 				onClick={() => editor.chain().focus().toggleTaskList().run()}
 				title="Task list"
 			>
-				<CheckListIcon className="h-3 w-3" />
+				<Icon name="task-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
 				active={editor.isActive("blockquote")}
 				onClick={() => editor.chain().focus().toggleBlockquote().run()}
 				title="Quote"
 			>
-				<QuoteUpIcon className="h-3 w-3" />
+				<Icon name="quote" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
 				active={editor.isActive("codeBlock")}
 				onClick={() => editor.chain().focus().toggleCodeBlock().run()}
 				title="Code block"
 			>
-				<CodeSquareIcon className="h-3 w-3" />
+				<Icon name="code" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--separator)]" />
 			<IconBtn onClick={insertChecklist} title="PR checklist">
-				<CheckListIcon className="h-3 w-3" />
+				<Icon name="pr-checklist" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn active={editor.isActive("link")} onClick={setLink} title="Link">
-				<Link03Icon className="h-3 w-3" />
+				<Icon name="link" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
 				onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
 				title="Clear formatting"
 			>
-				<TextStrikethroughIcon className="h-3 w-3" />
+				<Icon name="clear" className="h-3.5 w-3.5" />
 			</IconBtn>
 		</div>
 	);

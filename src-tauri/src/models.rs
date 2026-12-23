@@ -64,6 +64,8 @@ pub struct NoteMeta {
     pub updated_at: i64,
     pub created_at: i64,
     pub pinned: bool,
+    /// Position among the pinned notes; None when unpinned or never ordered.
+    pub pin_order: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,6 +77,8 @@ pub struct Note {
     pub updated_at: i64,
     pub created_at: i64,
     pub pinned: bool,
+    /// Position among the pinned notes; None when unpinned or never ordered.
+    pub pin_order: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,11 +1,18 @@
 use crate::error::{AppError, AppResult};
 use crate::models::SyncStatus;
-use git2::{Cred, FetchOptions, PushOptions, RemoteCallbacks, Repository, Signature};
+use crate::notes::{merge_notes, parse_note_file, serialize_note_file, NoteFileMeta};
+use git2::{
+    Commit, Cred, ErrorCode, FetchOptions, Index, IndexEntry, IndexTime, MergeOptions, PushOptions,
+    RemoteCallbacks, Repository, Signature,
+};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+
+const MAIN_REF: &str = "refs/heads/main";
 
 pub struct SyncManager {
     vault: Mutex<String>,
+    vault_lock: Mutex<()>,
     last_synced_at: Mutex<Option<i64>>,
     last_error: Mutex<Option<String>>,
     syncing: Mutex<bool>,
@@ -15,6 +22,7 @@ impl SyncManager {
     pub fn new(vault: String) -> Self {
         Self {
             vault: Mutex::new(vault),
+            vault_lock: Mutex::new(()),
             last_synced_at: Mutex::new(None),
             last_error: Mutex::new(None),
             syncing: Mutex::new(false),
@@ -40,91 +48,64 @@ impl SyncManager {
         }
     }
 
-    /// Ensure the local branch is `main` (rename from `master` if needed) so
-    /// pushes line up with GitHub's default branch.
+    /// Ensure the local branch is `main` (renaming `master`, or naming the
+    /// unborn branch of a fresh vault) so pushes line up with GitHub's default.
     fn ensure_main_branch(&self, repo: &Repository) -> AppResult<()> {
-        let head = repo.head().ok();
-        if let Some(head) = head {
-            if head.is_branch() {
-                let name = head.shorthand().unwrap_or("main").to_string();
-                if name == "master" {
-                    repo.reference(
-                        "refs/heads/main",
-                        head.peel_to_commit().map_err(|e| AppError::Git(e.to_string()))?.id(),
-                        true,
-                        "rename master to main",
-                    )
-                    .map_err(|e| AppError::Git(format!("rename branch: {e}")))?;
-                    repo.set_head("refs/heads/main")
-                        .map_err(|e| AppError::Git(format!("set head: {e}")))?;
+        match repo.head() {
+            Ok(head) => {
+                if head.is_branch() && head.shorthand() == Some("master") {
+                    let commit = head.peel_to_commit().map_err(git("peel head"))?;
+                    repo.reference(MAIN_REF, commit.id(), true, "rename master to main")
+                        .map_err(git("rename branch"))?;
+                    repo.set_head(MAIN_REF).map_err(git("set head"))?;
                 }
+                Ok(())
+            }
+            Err(e) if e.code() == ErrorCode::UnbornBranch => {
+                repo.set_head(MAIN_REF).map_err(git("set head"))
+            }
+            Err(e) => Err(git("head")(e)),
+        }
+    }
+
+    /// Set the `origin` remote to the configured notes repo, creating it if
+    /// missing.
+    fn ensure_remote(&self, repo: &Repository, remote_url: &str) -> AppResult<()> {
+        match repo.find_remote("origin") {
+            Ok(r) => {
+                if r.url().map(|u| u != remote_url).unwrap_or(true) {
+                    repo.remote_set_url("origin", remote_url)
+                        .map_err(|e| AppError::Git(format!("set remote url: {e}")))?;
+                }
+            }
+            Err(_) => {
+                repo.remote("origin", remote_url)
+                    .map_err(|e| AppError::Git(format!("add remote: {e}")))?;
             }
         }
         Ok(())
     }
 
-    /// Set the `origin` remote to the configured notes repo, creating it if
-    /// missing. Returns Ok(false) when no notes repo is configured (local-only).
-    fn ensure_remote(&self, repo: &Repository, repo_url: Option<&str>) -> AppResult<bool> {
-        let Some(url) = repo_url.filter(|u| !u.is_empty()) else {
-            return Ok(false);
-        };
-        let remote_url = format!("https://github.com/{url}.git");
-        match repo.find_remote("origin") {
-            Ok(r) => {
-                if r.url().map(|u| u != remote_url).unwrap_or(true) {
-                    repo.remote_set_url("origin", &remote_url)
-                        .map_err(|e| AppError::Git(format!("set remote url: {e}")))?;
-                }
-            }
-            Err(_) => {
-                repo.remote("origin", &remote_url)
-                    .map_err(|e| AppError::Git(format!("add remote: {e}")))?;
-            }
-        }
-        Ok(true)
-    }
-
-    fn is_dirty(&self, repo: &Repository) -> AppResult<bool> {
-        let statuses = repo
-            .statuses(None)
-            .map_err(|e| AppError::Git(format!("status: {e}")))?;
-        Ok(statuses
-            .iter()
-            .any(|s| s.status() != git2::Status::CURRENT))
-    }
-
+    /// Commit every change in the vault. Returns false when nothing changed.
     fn commit_all(&self, repo: &Repository, message: &str) -> AppResult<bool> {
-        if !self.is_dirty(repo)? {
-            return Ok(false);
-        }
-        let mut index = repo
-            .index()
-            .map_err(|e| AppError::Git(format!("index: {e}")))?;
+        repo.add_ignore_rule(".DS_Store").map_err(git("ignore"))?;
+        let mut index = repo.index().map_err(git("index"))?;
         index
             .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
-            .map_err(|e| AppError::Git(format!("add: {e}")))?;
-        index
-            .write()
-            .map_err(|e| AppError::Git(format!("write index: {e}")))?;
-        let tree_id = index
-            .write_tree()
-            .map_err(|e| AppError::Git(format!("write tree: {e}")))?;
-        let tree = repo
-            .find_tree(tree_id)
-            .map_err(|e| AppError::Git(format!("find tree: {e}")))?;
+            .map_err(git("add"))?;
+        index.write().map_err(git("write index"))?;
+        let tree_id = index.write_tree().map_err(git("write tree"))?;
 
-        let sig = Signature::now("Scratch", "scratch@local")
-            .map_err(|e| AppError::Git(format!("signature: {e}")))?;
-
-        let parent = repo
-            .head()
-            .ok()
-            .and_then(|h| h.peel_to_commit().ok());
-        let parent_ids: Vec<&git2::Commit> = parent.as_ref().into_iter().collect();
-
-        repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parent_ids)
-            .map_err(|e| AppError::Git(format!("commit: {e}")))?;
+        let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let unchanged = match &parent {
+            Some(parent) => parent.tree_id() == tree_id,
+            None => index.is_empty(),
+        };
+        if unchanged {
+            return Ok(false);
+        }
+        let parents: Vec<&Commit> = parent.iter().collect();
+        commit_tree(repo, message, tree_id, &parents)?;
         Ok(true)
     }
 
@@ -136,97 +117,92 @@ impl SyncManager {
         cb
     }
 
-    fn current_branch(&self, repo: &Repository) -> AppResult<String> {
-        let head = repo
-            .head()
-            .map_err(|e| AppError::Git(format!("head: {e}")))?;
-        if head.is_branch() {
-            Ok(head
-                .shorthand()
-                .unwrap_or("main")
-                .to_string())
-        } else {
-            Ok("main".into())
+    fn push(&self, repo: &Repository, token: &str) -> AppResult<()> {
+        let mut remote = repo.find_remote("origin").map_err(git("remote"))?;
+        let mut cb = Self::remote_credentials(token);
+        // libgit2 reports a server-side rejection only through this callback.
+        cb.push_update_reference(|_, rejection| match rejection {
+            Some(reason) => Err(git2::Error::from_str(reason)),
+            None => Ok(()),
+        });
+        let mut opts = PushOptions::new();
+        opts.remote_callbacks(cb);
+
+        let head = repo.head().map_err(git("head"))?;
+        let refname = head.name().unwrap_or(MAIN_REF);
+        remote
+            .push(&[format!("{refname}:{refname}")], Some(&mut opts))
+            .map_err(git("push"))
+    }
+
+    /// Fetch the current branch and return its remote commit, if it exists yet.
+    fn fetch<'r>(&self, repo: &'r Repository, token: &str) -> AppResult<Option<Commit<'r>>> {
+        let mut remote = repo.find_remote("origin").map_err(git("remote"))?;
+        let mut opts = FetchOptions::new();
+        opts.remote_callbacks(Self::remote_credentials(token));
+
+        let branch = match repo.head() {
+            Ok(head) => head.shorthand().unwrap_or("main").to_string(),
+            Err(_) => "main".into(),
+        };
+        let tracking = format!("refs/remotes/origin/{branch}");
+        remote
+            .fetch(&[format!("+refs/heads/{branch}:{tracking}")], Some(&mut opts), None)
+            .map_err(git("fetch"))?;
+        match repo.find_reference(&tracking) {
+            Ok(r) => r.peel_to_commit().map(Some).map_err(git("peel remote")),
+            Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
+            Err(e) => Err(git("remote ref")(e)),
         }
     }
 
-    fn push_to_remote(&self, token: &str) -> AppResult<()> {
-        let repo = self.ensure_repo()?;
-        let mut remote = match repo.find_remote("origin") {
-            Ok(r) => r,
-            Err(_) => return Ok(()),
-        };
-
-        let cb = Self::remote_credentials(token);
-        let mut push_opts = PushOptions::new();
-        push_opts.remote_callbacks(cb);
-
-        let branch = self.current_branch(&repo)?;
-        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
-        remote
-            .push(&[refspec.as_str()], Some(&mut push_opts))
-            .map_err(|e| AppError::Git(format!("push: {e}")))?;
-        Ok(())
-    }
-
-    fn pull_from_remote(&self, token: &str) -> AppResult<()> {
-        let repo = self.ensure_repo()?;
-        let mut remote = match repo.find_remote("origin") {
-            Ok(r) => r,
-            Err(_) => return Ok(()),
-        };
-
-        let cb = Self::remote_credentials(token);
-        let mut fetch_opts = FetchOptions::new();
-        fetch_opts.remote_callbacks(cb);
-
-        let branch = self.current_branch(&repo)?;
-        let refspec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
-        remote
-            .fetch(&[refspec.as_str()], Some(&mut fetch_opts), None)
-            .map_err(|e| AppError::Git(format!("fetch: {e}")))?;
-
-        let remote_ref_name = format!("refs/remotes/origin/{branch}");
-        let Ok(remote_ref) = repo.find_reference(&remote_ref_name) else {
-            return Ok(()); // no remote branch yet — nothing to pull
-        };
-        let remote_commit = remote_ref
-            .peel_to_commit()
-            .map_err(|e| AppError::Git(format!("peel remote: {e}")))?;
-
-        let Ok(local_head) = repo.head() else {
-            // no local commits yet — adopt remote branch
-            let refname = format!("refs/heads/{branch}");
-            repo.reference(&refname, remote_commit.id(), true, "set branch")
-                .map_err(|e| AppError::Git(format!("set branch: {e}")))?;
-            repo.set_head(&refname)
-                .map_err(|e| AppError::Git(format!("set head: {e}")))?;
-            checkout(&repo, remote_commit.id())?;
+    /// Bring the remote commit into the local branch: adopt it, fast-forward to
+    /// it, or merge it when both sides moved on.
+    fn integrate(&self, repo: &Repository, remote: &Commit) -> AppResult<()> {
+        let Some(local) = repo.head().ok().and_then(|h| h.peel_to_commit().ok()) else {
+            checkout(repo, remote.as_object())?;
+            repo.reference(MAIN_REF, remote.id(), true, "adopt remote")
+                .map_err(git("set branch"))?;
             return Ok(());
         };
-        let local_commit = local_head
-            .peel_to_commit()
-            .map_err(|e| AppError::Git(format!("peel local: {e}")))?;
-
-        let base = repo.merge_base(local_commit.id(), remote_commit.id());
-        match base {
-            Ok(base) if base == remote_commit.id() => Ok(()), // already up to date
-            Ok(base) if base == local_commit.id() => {
-                // fast-forward local branch to remote
-                let refname = current_branch_ref(&repo)?;
-                repo.find_reference(&refname)
-                    .map_err(|e| AppError::Git(format!("branch ref: {e}")))?
-                    .set_target(remote_commit.id(), "fast-forward")
-                    .map_err(|e| AppError::Git(format!("ff: {e}")))?;
-                repo.set_head(&refname)
-                    .map_err(|e| AppError::Git(format!("set head: {e}")))?;
-                checkout(&repo, remote_commit.id())
-            }
-            _ => Ok(()), // diverged — local commit already made; push reconciles
+        let base = match repo.merge_base(local.id(), remote.id()) {
+            Ok(id) => Some(id),
+            Err(e) if e.code() == ErrorCode::NotFound => None,
+            Err(e) => return Err(git("merge base")(e)),
+        };
+        if base == Some(local.id()) {
+            checkout(repo, remote.as_object())?;
+            repo.head()
+                .and_then(|mut head| head.set_target(remote.id(), "fast-forward"))
+                .map_err(git("fast-forward"))?;
+            return Ok(());
         }
+
+        let mut opts = MergeOptions::new();
+        opts.find_renames(false); // new notes look alike, so renames are guesses
+        let mut index = repo
+            .merge_commits(&local, remote, Some(&opts))
+            .map_err(git("merge"))?;
+        resolve_conflicts(repo, &mut index)?;
+        let tree_id = index.write_tree_to(repo).map_err(git("write merge"))?;
+        let tree = repo.find_tree(tree_id).map_err(git("find tree"))?;
+        checkout(repo, tree.as_object())?;
+        commit_tree(repo, "scratch: merge", tree_id, &[&local, remote])
+    }
+
+    /// Hold while changing vault files, so a merge never overwrites a save.
+    pub fn lock_vault(&self) -> MutexGuard<'_, ()> {
+        self.vault_lock.lock().unwrap()
     }
 
     pub fn sync(&self, token: &str, notes_repo: Option<&str>) -> AppResult<bool> {
+        let url = notes_repo
+            .filter(|r| !r.is_empty())
+            .map(|r| format!("https://github.com/{r}.git"));
+        self.sync_with(token, url.as_deref())
+    }
+
+    fn sync_with(&self, token: &str, remote_url: Option<&str>) -> AppResult<bool> {
         {
             let mut s = self.syncing.lock().unwrap();
             if *s {
@@ -238,14 +214,20 @@ impl SyncManager {
         let result = (|| -> AppResult<bool> {
             let repo = self.ensure_repo()?;
             self.ensure_main_branch(&repo)?;
-            let committed = self.commit_all(&repo, "scratch: sync")?;
-
-            let has_remote = self.ensure_remote(&repo, notes_repo)?;
-            if has_remote {
-                self.pull_from_remote(token)?;
-                let repo2 = self.ensure_repo()?;
-                self.commit_all(&repo2, "scratch: merge")?;
-                self.push_to_remote(token)?;
+            // Unlocked: hashing files that iCloud evicted can take a minute.
+            let mut committed = self.commit_all(&repo, "scratch: sync")?;
+            if let Some(url) = remote_url {
+                self.ensure_remote(&repo, url)?;
+                if let Some(remote) = self.fetch(&repo, token)? {
+                    if !contains(&repo, &remote)? {
+                        let _vault = self.lock_vault();
+                        committed |= self.commit_all(&repo, "scratch: sync")?;
+                        self.integrate(&repo, &remote)?;
+                    }
+                }
+                if repo.head().is_ok() {
+                    self.push(&repo, token)?;
+                }
             }
 
             *self.last_synced_at.lock().unwrap() = Some(chrono::Utc::now().timestamp());
@@ -276,24 +258,288 @@ impl SyncManager {
     }
 }
 
-fn current_branch_ref(repo: &Repository) -> AppResult<String> {
-    let head = repo
-        .head()
-        .map_err(|e| AppError::Git(format!("head: {e}")))?;
-    if let Some(name) = head.name() {
-        Ok(name.to_string())
-    } else {
-        Ok("refs/heads/main".into())
-    }
+fn git(context: &'static str) -> impl Fn(git2::Error) -> AppError {
+    move |e| AppError::Git(format!("{context}: {e}"))
 }
 
-fn checkout(repo: &Repository, commit_id: git2::Oid) -> AppResult<()> {
-    let object = repo
-        .find_object(commit_id, None)
-        .map_err(|e| AppError::Git(format!("find object: {e}")))?;
-    let mut co = git2::build::CheckoutBuilder::new();
-    co.force();
-    repo.checkout_tree(&object, Some(&mut co))
-        .map_err(|e| AppError::Git(format!("checkout tree: {e}")))?;
+/// Whether the local branch already includes this commit.
+fn contains(repo: &Repository, commit: &Commit) -> AppResult<bool> {
+    let Some(head) = repo.head().ok().and_then(|h| h.target()) else {
+        return Ok(false);
+    };
+    let descends = repo
+        .graph_descendant_of(head, commit.id())
+        .map_err(git("compare"))?;
+    Ok(head == commit.id() || descends)
+}
+
+fn checkout(repo: &Repository, target: &git2::Object) -> AppResult<()> {
+    let mut opts = git2::build::CheckoutBuilder::new();
+    opts.force();
+    repo.checkout_tree(target, Some(&mut opts))
+        .map_err(git("checkout"))
+}
+
+fn commit_tree(
+    repo: &Repository,
+    message: &str,
+    tree_id: git2::Oid,
+    parents: &[&Commit],
+) -> AppResult<()> {
+    let tree = repo.find_tree(tree_id).map_err(git("find tree"))?;
+    let sig = Signature::now("Scratch", "scratch@local").map_err(git("signature"))?;
+    repo.commit(Some("HEAD"), &sig, &sig, message, &tree, parents)
+        .map_err(git("commit"))?;
     Ok(())
+}
+
+/// Settle every conflict without losing text. An edit beats a delete, a note
+/// edited on both sides keeps both versions, and other files keep the local one.
+fn resolve_conflicts(repo: &Repository, index: &mut Index) -> AppResult<()> {
+    let conflicts: Vec<_> = index
+        .conflicts()
+        .and_then(|c| c.collect::<Result<_, _>>())
+        .map_err(git("conflicts"))?;
+    for conflict in conflicts {
+        let Some(entry) = conflict.our.as_ref().or(conflict.their.as_ref()) else {
+            continue; // deleted on both sides
+        };
+        let path = String::from_utf8(entry.path.clone())
+            .map_err(|e| AppError::Git(format!("conflict path: {e}")))?;
+        let mut resolved = vec![(path.clone(), entry.id)];
+
+        if let (Some(ours), Some(theirs), Some(stem)) =
+            (&conflict.our, &conflict.their, path.strip_suffix(".md"))
+        {
+            let read = |id| -> AppResult<(NoteFileMeta, String)> {
+                let blob = repo.find_blob(id).map_err(git("read blob"))?;
+                Ok(parse_note_file(&String::from_utf8_lossy(blob.content()), 0))
+            };
+            let base = conflict.ancestor.as_ref().map(|e| read(e.id)).transpose()?;
+            let merged = merge_notes(base, read(ours.id)?, read(theirs.id)?);
+            let write = |(meta, body): &(NoteFileMeta, String)| {
+                repo.blob(serialize_note_file(meta, body).as_bytes())
+                    .map_err(git("write blob"))
+            };
+            resolved = vec![(path.clone(), write(&merged.note)?)];
+            if let Some(copy) = &merged.conflict_copy {
+                let id = write(copy)?;
+                let short = &id.to_string()[..7];
+                resolved.push((format!("{stem}-conflict-{short}.md"), id));
+            }
+        }
+
+        index
+            .conflict_remove(Path::new(&path))
+            .map_err(git("resolve"))?;
+        for (path, id) in resolved {
+            index
+                .add(&IndexEntry {
+                    ctime: IndexTime::new(0, 0),
+                    mtime: IndexTime::new(0, 0),
+                    dev: 0,
+                    ino: 0,
+                    mode: 0o100644,
+                    uid: 0,
+                    gid: 0,
+                    file_size: 0,
+                    id,
+                    flags: 0,
+                    flags_extended: 0,
+                    path: path.into_bytes(),
+                })
+                .map_err(git("resolve"))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::Note;
+    use crate::notes::NotesStore;
+    use std::path::PathBuf;
+    use tempfile::TempDir;
+
+    struct Machine {
+        dir: TempDir,
+        sync: SyncManager,
+    }
+
+    impl Machine {
+        fn new() -> Self {
+            let dir = TempDir::new().unwrap();
+            let sync = SyncManager::new(dir.path().to_string_lossy().into_owned());
+            Self { dir, sync }
+        }
+
+        fn notes(&self) -> NotesStore {
+            NotesStore::new(self.dir.path().to_path_buf())
+        }
+
+        fn write(&self, id: &str, content: &str, updated_at: i64) {
+            self.notes()
+                .write(&Note {
+                    id: id.into(),
+                    title: id.into(),
+                    content: content.into(),
+                    updated_at,
+                    created_at: 1,
+                    pinned: false,
+                    pin_order: None,
+                })
+                .unwrap();
+        }
+
+        fn body(&self, id: &str) -> String {
+            self.notes().get(id).unwrap().content
+        }
+
+        fn ids(&self) -> Vec<String> {
+            let mut ids: Vec<_> = self.notes().list().unwrap().into_iter().map(|n| n.id).collect();
+            ids.sort();
+            ids
+        }
+
+        fn sync(&self, remote: &TempDir) {
+            self.sync.sync_with("", Some(remote.path().to_str().unwrap())).unwrap();
+        }
+
+        fn commits(&self) -> usize {
+            let repo = Repository::open(self.dir.path()).unwrap();
+            let mut walk = repo.revwalk().unwrap();
+            walk.push_head().unwrap();
+            walk.count()
+        }
+    }
+
+    fn bare_remote() -> TempDir {
+        let dir = TempDir::new().unwrap();
+        Repository::init_bare(dir.path()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn empty_vault_adopts_an_existing_repo() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "hello", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        assert_eq!(b.body("one"), "hello");
+    }
+
+    #[test]
+    fn vault_with_notes_joins_an_existing_repo() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "from a", 1);
+        a.sync(&remote);
+        b.write("two", "from b", 1);
+        b.sync(&remote);
+        a.sync(&remote);
+        assert_eq!(a.ids(), ["one", "two"]);
+        assert_eq!(b.ids(), ["one", "two"]);
+    }
+
+    #[test]
+    fn deleted_note_stays_deleted_on_the_other_machine() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "x", 1);
+        a.write("two", "y", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.notes().delete("one").unwrap();
+        a.sync(&remote);
+        b.sync(&remote);
+        assert_eq!(b.ids(), ["two"]);
+        a.sync(&remote);
+        assert_eq!(a.ids(), ["two"]);
+    }
+
+    #[test]
+    fn edits_to_different_notes_merge() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "x", 1);
+        a.write("two", "y", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.write("one", "x from a", 2);
+        b.write("two", "y from b", 2);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.sync(&remote);
+        for m in [&a, &b] {
+            assert_eq!(m.body("one"), "x from a");
+            assert_eq!(m.body("two"), "y from b");
+        }
+    }
+
+    #[test]
+    fn conflicting_edits_keep_both_versions() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "base", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.write("one", "older edit", 2);
+        b.write("one", "newer edit", 3);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.sync(&remote);
+        assert_eq!(a.ids(), b.ids());
+        assert_eq!(a.ids().len(), 2);
+        assert_eq!(a.body("one"), "newer edit");
+        let copy = a.ids().into_iter().find(|id| id != "one").unwrap();
+        let copy = a.notes().get(&copy).unwrap();
+        assert_eq!(copy.content, "older edit");
+        assert_eq!(copy.title, "one (conflict copy)");
+    }
+
+    #[test]
+    fn pinning_on_one_machine_and_editing_on_another_is_not_a_conflict() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "base", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.notes().set_pinned(&["one".into()]).unwrap();
+        b.write("one", "edited", 5);
+        a.sync(&remote);
+        b.sync(&remote);
+        assert_eq!(b.ids(), ["one"]);
+        let note = b.notes().get("one").unwrap();
+        assert_eq!(note.content, "edited");
+        assert!(note.pinned);
+    }
+
+    #[test]
+    fn an_edit_beats_a_delete() {
+        let remote = bare_remote();
+        let (a, b) = (Machine::new(), Machine::new());
+        a.write("one", "base", 1);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.notes().delete("one").unwrap();
+        b.write("one", "still needed", 2);
+        a.sync(&remote);
+        b.sync(&remote);
+        a.sync(&remote);
+        assert_eq!(a.body("one"), "still needed");
+    }
+
+    #[test]
+    fn syncing_without_changes_makes_no_commit() {
+        let remote = bare_remote();
+        let a = Machine::new();
+        a.write("one", "x", 1);
+        std::fs::write(PathBuf::from(a.dir.path()).join(".DS_Store"), "junk").unwrap();
+        a.sync(&remote);
+        let before = a.commits();
+        a.sync(&remote);
+        assert_eq!(a.commits(), before);
+    }
 }

@@ -92,12 +92,79 @@ fn notes_crud_roundtrip() {
     assert_eq!(notes[0].title, "My First Note");
     assert_eq!(
         notes[0].excerpt,
-        "Some body text with bold and code. - item one - item two"
+        "Some body text with bold and code. item one item two"
     );
 
     delete_note(t.app.state(), id).unwrap();
     let notes: Vec<models::NoteMeta> = list_notes(t.app.state()).unwrap();
     assert_eq!(notes.len(), 0);
+}
+
+fn saved_note(t: &TestApp, title: &str, content: &str) -> models::Note {
+    let mut note = create_note(t.app.state()).unwrap();
+    note.title = title.into();
+    note.content = content.into();
+    save_note(t.app.state(), note.clone()).unwrap();
+    note
+}
+
+#[test]
+fn long_emoji_note_does_not_break_the_list() {
+    let t = setup_app();
+    saved_note(&t, "Emoji", &format!("a{}", "🙂".repeat(200)));
+    let notes = list_notes(t.app.state()).unwrap();
+    assert_eq!(notes[0].excerpt.chars().count(), 121);
+}
+
+#[test]
+fn excerpt_shows_text_instead_of_markdown() {
+    let t = setup_app();
+    saved_note(
+        &t,
+        "PRs",
+        "[@acme/app#901](https://github.com/acme/app/pull/901)\n\n- [ ] review it\n\n![shot](scratch-assets/a.png)",
+    );
+    let notes = list_notes(t.app.state()).unwrap();
+    assert_eq!(notes[0].excerpt, "@acme/app#901 review it");
+}
+
+#[test]
+fn titles_survive_a_save_unchanged() {
+    let t = setup_app();
+    for title in ["Plan: ship it", "\"Quoted\"", "#1 idea", "日本語", "- dash", "2026"] {
+        let note = saved_note(&t, title, "x");
+        assert_eq!(get_note(t.app.state(), note.id).unwrap().title, title);
+    }
+}
+
+#[test]
+fn a_plain_markdown_file_keeps_its_own_date() {
+    let t = setup_app();
+    let cfg = get_config(t.app.state()).unwrap();
+    let path = std::path::Path::new(&cfg.vault_path).join("README.md");
+    std::fs::write(&path, "hello").unwrap();
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+    assert_eq!(list_notes(t.app.state()).unwrap()[0].updated_at, 1_700_000_000);
+}
+
+#[test]
+fn pins_keep_their_order_and_survive_a_stale_save() {
+    let t = setup_app();
+    let a = saved_note(&t, "a", "a");
+    let b = saved_note(&t, "b", "b");
+    let c = saved_note(&t, "c", "c");
+    set_pinned_notes(t.app.state(), vec![c.id.clone(), a.id.clone()]).unwrap();
+    // `a` was loaded before it was pinned, like an autosave already in flight.
+    save_note(t.app.state(), a.clone()).unwrap();
+
+    let titles = || -> Vec<(String, bool)> {
+        list_notes(t.app.state()).unwrap().into_iter().map(|n| (n.title, n.pinned)).collect()
+    };
+    assert_eq!(titles(), [("c".into(), true), ("a".into(), true), ("b".into(), false)]);
+
+    set_pinned_notes(t.app.state(), vec![a.id, b.id]).unwrap();
+    assert_eq!(titles(), [("a".into(), true), ("b".into(), true), ("c".into(), false)]);
 }
 
 #[test]

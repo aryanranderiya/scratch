@@ -5,7 +5,6 @@ import {
 	DragOverlay,
 	type DragStartEvent,
 	PointerSensor,
-	closestCorners,
 	useDroppable,
 	useSensor,
 	useSensors,
@@ -18,13 +17,6 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-	Cancel01Icon,
-	InboxIcon,
-	MoreHorizontalIcon,
-	PencilEdit01Icon,
-	PlusSignIcon,
-} from "hugeicons-react";
-import {
 	type MouseEvent as ReactMouseEvent,
 	useEffect,
 	useLayoutEffect,
@@ -33,10 +25,12 @@ import {
 	useState,
 } from "react";
 import { CiStatusIcon, PrIcon, PrRepoRef, PrStateChip } from "../editor/PrRichCard";
+import { underPointer } from "../lib/dnd";
 import { openUrl } from "../lib/open";
 import type { BoardColumn, BoardState, PrItem } from "../lib/types";
 import { cn, uid } from "../lib/utils";
 import { useAppStore } from "../store";
+import { Icon } from "./ui/Icon";
 import { Spinner } from "./ui/Spinner";
 
 const PALETTE = [
@@ -53,7 +47,10 @@ const PALETTE = [
 function SkeletonBlock({ className }: { className?: string }) {
 	return (
 		<div
-			className={cn("animate-pulse rounded-md bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]", className)}
+			className={cn(
+				"animate-pulse rounded-md bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]",
+				className,
+			)}
 		/>
 	);
 }
@@ -120,7 +117,8 @@ function reconcileOrdered(
 	const ordered: Record<string, string[]> = {};
 	const placed = new Set<string>();
 	for (const col of board.columns) {
-		const keep = (prev[col.id] ?? []).filter((id) => prIds.has(id));
+		// The board file wins over the current screen: a sync may have moved a card.
+		const keep = (prev[col.id] ?? []).filter((id) => prIds.has(id) && targetOf(id) === col.id);
 		for (const id of keep) {
 			placed.add(id);
 		}
@@ -210,7 +208,7 @@ interface ColumnProps {
 	onStartRename: () => void;
 	onOpenMenu: (e: ReactMouseEvent<HTMLButtonElement>) => void;
 	width: number;
-	onResize: (dx: number) => void;
+	onResize: (width: number) => void;
 }
 
 function Column({
@@ -239,7 +237,7 @@ function Column({
 		startX.current = e.clientX;
 		startWidth.current = width;
 		const onMove = (ev: MouseEvent) => {
-			if (resizing.current) onResize(ev.clientX - startX.current);
+			if (resizing.current) onResize(startWidth.current + ev.clientX - startX.current);
 		};
 		const onUp = () => {
 			resizing.current = false;
@@ -298,7 +296,7 @@ function Column({
 					onClick={onOpenMenu}
 					className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--ink-secondary)] opacity-0 transition-opacity hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)] group-hover:opacity-100"
 				>
-					<MoreHorizontalIcon className="h-3.5 w-3.5" />
+					<Icon name="more" className="h-3.5 w-3.5" />
 				</button>
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto">
@@ -368,7 +366,7 @@ function AddColumnColumn({ draft, onChange, onCommit, onCancel }: AddColumnProps
 					onClick={onCancel}
 					className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)]"
 				>
-					<Cancel01Icon className="h-3.5 w-3.5" />
+					<Icon name="close" className="h-3.5 w-3.5" />
 				</button>
 			</header>
 			<div className="flex-1 p-1">
@@ -436,7 +434,7 @@ function ColumnMenu({ menu, columns, onRename, onRecolor, onDelete, onClose }: C
 					}}
 					className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]"
 				>
-					<PencilEdit01Icon className="h-4 w-4 text-[var(--ink-secondary)]" />
+					<Icon name="pencil" className="h-4 w-4 text-[var(--ink-secondary)]" />
 					Rename
 				</button>
 				<div className="px-2.5 pb-1 pt-2 text-[11px] text-tertiary">Color</div>
@@ -470,7 +468,7 @@ function ColumnMenu({ menu, columns, onRename, onRecolor, onDelete, onClose }: C
 							: "cursor-not-allowed text-tertiary opacity-60",
 					)}
 				>
-					<Cancel01Icon className="h-4 w-4" />
+					<Icon name="trash" className="h-4 w-4" />
 					Delete column
 				</button>
 			</div>
@@ -513,13 +511,9 @@ export function Board() {
 	orderedRef.current = ordered;
 
 	const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
-	const columnWidthsRef = useRef(columnWidths);
-	columnWidthsRef.current = columnWidths;
 
-	const resizeColumn = (colId: string, dx: number) => {
-		const current = columnWidthsRef.current[colId] ?? 240;
-		const next = Math.min(420, Math.max(180, current + dx));
-		if (next === current) return;
+	const resizeColumn = (colId: string, width: number) => {
+		const next = Math.min(420, Math.max(180, width));
 		setColumnWidths((prev) => ({ ...prev, [colId]: next }));
 	};
 
@@ -541,7 +535,8 @@ export function Board() {
 	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
 	const persist = (columns: BoardColumn[], next: Record<string, string[]>) => {
-		void saveBoard({ columns, cards: cardsFromOrdered(next) });
+		// Keep the cards the repo filter hides; `next` holds only the visible ones.
+		void saveBoard({ columns, cards: { ...board.cards, ...cardsFromOrdered(next) } });
 	};
 
 	const columnOfCard = (prId: string): string | null => {
@@ -552,6 +547,11 @@ export function Board() {
 	};
 
 	const isColumnId = (id: string) => columnsRef.current.some((c) => c.id === id);
+	const collision = useMemo(
+		() => underPointer((id) => columnsRef.current.some((c) => c.id === id)),
+		[],
+	);
+	const revertDrag = () => setOrdered(reconcileOrdered(orderedRef.current, board, visiblePrs));
 
 	const handleDragStart = (e: DragStartEvent) => {
 		setDragging(String(e.active.id));
@@ -577,7 +577,15 @@ export function Board() {
 	const handleDragEnd = (e: DragEndEvent) => {
 		setDragging(null);
 		const { active, over } = e;
-		if (!over || active.id === over.id) return;
+		if (!over) {
+			revertDrag();
+			return;
+		}
+		if (active.id === over.id) {
+			// Dropped on its own placeholder: dragging over already moved the card here.
+			persist(columnsRef.current, orderedRef.current);
+			return;
+		}
 		const activeId = String(active.id);
 		const overId = String(over.id);
 		const source = columnOfCard(activeId);
@@ -678,22 +686,25 @@ export function Board() {
 				<BoardSkeleton columns={board.columns} />
 			) : visiblePrs.length === 0 && allRepos.length > 0 ? (
 				<div className="flex flex-1 flex-col items-center justify-center gap-2 text-tertiary">
-					<InboxIcon className="h-6 w-6" />
+					<Icon name="inbox" className="h-6 w-6" />
 					<span className="text-[13px]">No pull requests match the current filter</span>
 				</div>
 			) : visiblePrs.length === 0 ? (
 				<div className="flex flex-1 flex-col items-center justify-center gap-2 text-tertiary">
-					<InboxIcon className="h-6 w-6" />
+					<Icon name="inbox" className="h-6 w-6" />
 					<span className="text-[13px]">No open pull requests</span>
 				</div>
 			) : (
 				<DndContext
-					collisionDetection={closestCorners}
+					collisionDetection={collision}
 					sensors={sensors}
 					onDragStart={handleDragStart}
 					onDragOver={handleDragOver}
 					onDragEnd={handleDragEnd}
-					onDragCancel={() => setDragging(null)}
+					onDragCancel={() => {
+						setDragging(null);
+						revertDrag();
+					}}
 				>
 					<div className="flex flex-1 gap-3 overflow-x-auto px-4 py-3">
 						{board.columns.map((col) => (
@@ -713,7 +724,7 @@ export function Board() {
 								}}
 								onOpenMenu={(e) => openMenu(e, col.id)}
 								width={columnWidths[col.id] ?? 240}
-								onResize={(dx) => resizeColumn(col.id, dx)}
+								onResize={(width) => resizeColumn(col.id, width)}
 							/>
 						))}
 						{adding ? (
@@ -730,7 +741,7 @@ export function Board() {
 								onClick={startAdd}
 								className="flex h-8 w-[240px] shrink-0 items-center justify-center gap-1.5 self-start rounded-xl border border-dashed border-[var(--separator)] text-[12px] font-medium text-tertiary transition-colors hover:border-[var(--ink-tertiary)] hover:text-[var(--ink-secondary)]"
 							>
-								<PlusSignIcon className="h-3.5 w-3.5" />
+								<Icon name="plus" className="h-3.5 w-3.5" />
 								Add column
 							</button>
 						)}

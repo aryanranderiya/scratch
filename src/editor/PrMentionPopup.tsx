@@ -1,5 +1,5 @@
-import { Refresh01Icon } from "hugeicons-react";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Icon } from "../components/ui/Icon";
 import type { PrItem } from "../lib/types";
 import { useAppStore } from "../store";
 import { PrRichCard } from "./PrRichCard";
@@ -40,7 +40,14 @@ function sectionLabel(item: PrItem): string | null {
 	return "Open · Idle";
 }
 
-const SECTION_ORDER = ["Open · Passing", "Open · Failing", "Open · Idle", "Drafts", "Merged", "Closed"];
+const SECTION_ORDER = [
+	"Open · Passing",
+	"Open · Failing",
+	"Open · Idle",
+	"Drafts",
+	"Merged",
+	"Closed",
+];
 
 export const PrMentionPopup = forwardRef<PrPopupHandle, PrMentionPopupProps>(
 	function PrMentionPopup({ items, command, query, loading }, ref) {
@@ -61,10 +68,7 @@ export const PrMentionPopup = forwardRef<PrPopupHandle, PrMentionPopupProps>(
 		const hiddenOrgs = config?.hiddenOrgs ?? [];
 		const hiddenRepos = config?.hiddenRepos ?? [];
 		const active = useAppStore((s) => s.active);
-		const linked = useMemo(
-			() => linkedPrIds(active?.content ?? ""),
-			[active?.content],
-		);
+		const linked = useMemo(() => linkedPrIds(active?.content ?? ""), [active?.content]);
 
 		const visibleItems = useMemo(() => {
 			const hidden = new Set(hiddenOrgs);
@@ -167,9 +171,7 @@ export const PrMentionPopup = forwardRef<PrPopupHandle, PrMentionPopupProps>(
 				{sections.map(({ label, prs }) => (
 					<div key={label}>
 						{label !== "Open · Passing" && (
-							<div className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-tertiary">
-								{label}
-							</div>
+							<div className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-tertiary">{label}</div>
 						)}
 						{prs.map((item) => {
 							const idx = visibleItems.indexOf(item);
@@ -198,9 +200,9 @@ export const PrMentionPopup = forwardRef<PrPopupHandle, PrMentionPopupProps>(
 						className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-[var(--ink)] disabled:opacity-60"
 					>
 						{refreshing ? (
-							<Refresh01Icon className="h-3.5 w-3.5 animate-spin" />
+							<Icon name="refresh" className="h-3.5 w-3.5 animate-spin" />
 						) : (
-							<Refresh01Icon className="h-3.5 w-3.5" />
+							<Icon name="refresh" className="h-3.5 w-3.5" />
 						)}
 					</button>
 				</div>
