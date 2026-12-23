@@ -20,6 +20,7 @@ import appIcon from "../assets/icon.png";
 import { Icon } from "../components/ui/Icon";
 import { api } from "../lib/api";
 import { useAppStore } from "../store";
+import { MarkdownFixes } from "./MarkdownFixes";
 import { PrMention } from "./PrMention";
 import { SlashCommand } from "./SlashCommand";
 import { Toolbar } from "./Toolbar";
@@ -53,8 +54,9 @@ async function handleImagePaste(file: File, editor: TiptapEditor | null) {
 }
 
 export function Editor() {
-	const active = useAppStore((s) => s.active);
-	const updateActive = useAppStore((s) => s.updateActive);
+	const activeId = useAppStore((s) => s.activeId);
+	const editorChanged = useAppStore((s) => s.editorChanged);
+	const flushEditor = useAppStore((s) => s.flushEditor);
 	const revision = useAppStore((s) => s.activeRevision);
 	const createNote = useAppStore((s) => s.createNote);
 	const collapsed = useAppStore((s) => s.config?.toolbarCollapsed ?? false);
@@ -104,6 +106,7 @@ export function Editor() {
 			PrMention,
 			SlashCommand,
 			ControlSelectAll,
+			MarkdownFixes,
 			Markdown.configure({
 				html: false,
 				tightLists: true,
@@ -114,7 +117,7 @@ export function Editor() {
 		immediatelyRender: false,
 		editorProps: {
 			attributes: {
-				class: "tiptap min-h-[60vh] focus:outline-none",
+				class: "tiptap min-h-full px-5 py-4 focus:outline-none",
 			},
 			handlePaste: (_view, event) => {
 				const items = event.clipboardData?.items;
@@ -131,12 +134,10 @@ export function Editor() {
 			},
 		},
 		onUpdate: ({ editor }) => {
-			const md = (
-				editor.storage as unknown as {
-					markdown: { getMarkdown: () => string };
-				}
-			).markdown.getMarkdown();
-			updateActive({ content: md });
+			const { markdown } = editor.storage as unknown as {
+				markdown: { getMarkdown: () => string };
+			};
+			editorChanged(() => markdown.getMarkdown());
 		},
 	});
 
@@ -146,28 +147,38 @@ export function Editor() {
 	}, [editor]);
 
 	useEffect(() => {
-		if (!editor || !active) return;
+		const { active } = useAppStore.getState();
+		if (!editor || !active || active.id !== activeId) return;
 		const previous = loaded.current;
-		if (previous?.id === active.id && previous.revision === revision) return;
-		loaded.current = { id: active.id, revision };
+		if (previous?.id === activeId && previous.revision === revision) return;
+		loaded.current = { id: activeId, revision };
+		const { from, to } = editor.state.selection;
 		// Loading is not an edit: it must not autosave.
 		editor.commands.setContent(active.content, { emitUpdate: false });
 		// A fresh state drops the undo history, so undo cannot bring another note's text here.
 		const { doc, plugins } = editor.state;
 		editor.view.updateState(EditorState.create({ doc, plugins }));
-		if (previous?.id !== active.id) editor.commands.focus("end");
-	}, [active, revision, editor]);
+		if (previous?.id !== activeId) {
+			editor.commands.focus("end");
+		} else {
+			// The same note, updated by a sync: leave the caret where it was.
+			editor.commands.setTextSelection({ from, to });
+		}
+	}, [activeId, revision, editor]);
+
+	// The editor goes away with the notes view; take its last edits first.
+	useEffect(() => flushEditor, [flushEditor]);
 
 	// When the settings modal closes, hand focus back to the editor so typing
 	// resumes naturally instead of landing on a removed DOM node.
 	const settingsOpen = useAppStore((s) => s.settingsOpen);
 	const prevSettingsOpen = useRef(settingsOpen);
 	useEffect(() => {
-		if (prevSettingsOpen.current && !settingsOpen && active) {
+		if (prevSettingsOpen.current && !settingsOpen && activeId) {
 			editor?.commands.focus();
 		}
 		prevSettingsOpen.current = settingsOpen;
-	}, [settingsOpen, editor, active]);
+	}, [settingsOpen, editor, activeId]);
 
 	return (
 		<div className="flex h-full flex-col">
@@ -176,9 +187,9 @@ export function Editor() {
 					<Toolbar editor={editor} />
 				</div>
 			)}
-			{active ? (
+			{activeId ? (
 				<div className="flex-1 overflow-y-auto">
-					<EditorContent editor={editor} className="px-5 py-4" />
+					<EditorContent editor={editor} className="h-full" />
 				</div>
 			) : (
 				<div className="flex flex-1 flex-col items-center justify-center gap-4">

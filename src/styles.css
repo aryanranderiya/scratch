@@ -20,6 +20,7 @@
 	--accent: #0a84ff;
 	--accent-hover: #0071e3;
 	--accent-soft: rgba(10, 132, 255, 0.14);
+	--selection: rgba(10, 132, 255, 0.26);
 	--danger: #ff3b30;
 	--success: #34c759;
 	--warning: #ff9f0a;
@@ -43,6 +44,7 @@
 	--accent: #0a84ff;
 	--accent-hover: #409cff;
 	--accent-soft: rgba(10, 132, 255, 0.2);
+	--selection: rgba(10, 132, 255, 0.42);
 	--danger: #ff453a;
 	--success: #32d74b;
 	--warning: #ffd60a;
@@ -83,7 +85,7 @@
 	}
 
 	::selection {
-		background: var(--accent-soft);
+		background: var(--selection);
 	}
 
 	::-webkit-scrollbar {
@@ -118,7 +120,8 @@ input[type="search"]::-webkit-search-cancel-button {
 @layer components {
 	.icon {
 		background: currentColor;
-		mask: no-repeat center / contain;
+		/* Nothing shows until the symbol's own rule replaces this. */
+		mask: linear-gradient(transparent, transparent) no-repeat center / contain;
 	}
 
 	.surface-raised {
@@ -232,15 +235,16 @@ input[type="search"]::-webkit-search-cancel-button {
 	padding-left: 0;
 }
 
+/* Not flex: WebKit paints selections inside flex items in broken pieces. */
 .tiptap ul[data-type="taskList"] li {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.5rem;
+	position: relative;
+	padding-left: 1.45rem;
 }
 
 .tiptap ul[data-type="taskList"] li > label {
-	flex: none;
-	margin-top: 0.2rem;
+	position: absolute;
+	left: 0;
+	top: 0.2rem;
 	user-select: none;
 	cursor: pointer;
 }
@@ -316,6 +320,28 @@ input[type="search"]::-webkit-search-cancel-button {
 	display: inline-flex;
 	align-items: center;
 	flex: none;
+}
+
+/* A selected card shows one outline instead of highlighted scraps of its text. */
+.pr-mention-card *::selection {
+	background: transparent;
+}
+
+.pr-mention-view.is-selected .pr-mention-card {
+	background: var(--accent-soft);
+	box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* The caret between two cards, where there is no text line to hold one. */
+.tiptap .ProseMirror-gapcursor {
+	left: 1.25rem;
+	right: 1.25rem;
+}
+
+.tiptap .ProseMirror-gapcursor::after {
+	top: -5px;
+	width: 100%;
+	border-top: 2px solid var(--accent);
 }
 
 /* Task list checkboxes */

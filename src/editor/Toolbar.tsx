@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/react";
+import { type Editor, useEditorState } from "@tiptap/react";
 import { Icon } from "../components/ui/Icon";
 import { cn } from "../lib/utils";
 
@@ -53,7 +53,26 @@ function IconBtn({
 }
 
 export function Toolbar({ editor }: ToolbarProps) {
-	if (!editor) return null;
+	const active = useEditorState({
+		editor,
+		selector: ({ editor }) =>
+			editor && {
+				bold: editor.isActive("bold"),
+				italic: editor.isActive("italic"),
+				underline: editor.isActive("underline"),
+				strike: editor.isActive("strike"),
+				h1: editor.isActive("heading", { level: 1 }),
+				h2: editor.isActive("heading", { level: 2 }),
+				h3: editor.isActive("heading", { level: 3 }),
+				bulletList: editor.isActive("bulletList"),
+				orderedList: editor.isActive("orderedList"),
+				taskList: editor.isActive("taskList"),
+				blockquote: editor.isActive("blockquote"),
+				codeBlock: editor.isActive("codeBlock"),
+				link: editor.isActive("link"),
+			},
+	});
+	if (!editor || !active) return null;
 
 	const setLink = () => {
 		const prev = editor.getAttributes("link").href as string | undefined;
@@ -103,28 +122,28 @@ export function Toolbar({ editor }: ToolbarProps) {
 	return (
 		<div className="flex w-full items-center gap-[1px] overflow-x-auto">
 			<IconBtn
-				active={editor.isActive("bold")}
+				active={active.bold}
 				onClick={() => editor.chain().focus().toggleBold().run()}
 				title="Bold"
 			>
 				<Icon name="bold" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("italic")}
+				active={active.italic}
 				onClick={() => editor.chain().focus().toggleItalic().run()}
 				title="Italic"
 			>
 				<Icon name="italic" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("underline")}
+				active={active.underline}
 				onClick={() => editor.chain().focus().toggleUnderline().run()}
 				title="Underline"
 			>
 				<Icon name="underline" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("strike")}
+				active={active.strike}
 				onClick={() => editor.chain().focus().toggleStrike().run()}
 				title="Strikethrough"
 			>
@@ -132,51 +151,51 @@ export function Toolbar({ editor }: ToolbarProps) {
 			</IconBtn>
 			<div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--separator)]" />
 			<B
-				active={editor.isActive("heading", { level: 1 })}
+				active={active.h1}
 				onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
 				title="H1"
 			/>
 			<B
-				active={editor.isActive("heading", { level: 2 })}
+				active={active.h2}
 				onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
 				title="H2"
 			/>
 			<B
-				active={editor.isActive("heading", { level: 3 })}
+				active={active.h3}
 				onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
 				title="H3"
 			/>
 			<div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--separator)]" />
 			<IconBtn
-				active={editor.isActive("bulletList")}
+				active={active.bulletList}
 				onClick={() => editor.chain().focus().toggleBulletList().run()}
 				title="Bullet list"
 			>
 				<Icon name="bullet-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("orderedList")}
+				active={active.orderedList}
 				onClick={() => editor.chain().focus().toggleOrderedList().run()}
 				title="Numbered list"
 			>
 				<Icon name="numbered-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("taskList")}
+				active={active.taskList}
 				onClick={() => editor.chain().focus().toggleTaskList().run()}
 				title="Task list"
 			>
 				<Icon name="task-list" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("blockquote")}
+				active={active.blockquote}
 				onClick={() => editor.chain().focus().toggleBlockquote().run()}
 				title="Quote"
 			>
 				<Icon name="quote" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn
-				active={editor.isActive("codeBlock")}
+				active={active.codeBlock}
 				onClick={() => editor.chain().focus().toggleCodeBlock().run()}
 				title="Code block"
 			>
@@ -186,7 +205,7 @@ export function Toolbar({ editor }: ToolbarProps) {
 			<IconBtn onClick={insertChecklist} title="PR checklist">
 				<Icon name="pr-checklist" className="h-3.5 w-3.5" />
 			</IconBtn>
-			<IconBtn active={editor.isActive("link")} onClick={setLink} title="Link">
+			<IconBtn active={active.link} onClick={setLink} title="Link">
 				<Icon name="link" className="h-3.5 w-3.5" />
 			</IconBtn>
 			<IconBtn

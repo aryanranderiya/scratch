@@ -96,11 +96,11 @@ test("dragging pins, reorders and unpins notes", async ({ page }) => {
 
 	await drag(page, row(page, "c"), row(page, "a"));
 	await expect.poll(() => titles(section(page, "Pinned"))).toEqual(["a", "c"]);
-	expect((await savedNote(page, "c")).pinOrder).toBe(1);
+	await expect.poll(async () => (await savedNote(page, "c")).pinOrder).toBe(1);
 
 	await drag(page, row(page, "a"), row(page, "b"));
 	await expect.poll(() => titles(section(page, "Pinned"))).toEqual(["c"]);
-	expect((await savedNote(page, "a")).pinned).toBe(false);
+	await expect.poll(async () => (await savedNote(page, "a")).pinned).toBe(false);
 
 	// A drop is not a click: nothing was opened.
 	await expect(page.getByText("No note selected")).toBeVisible();

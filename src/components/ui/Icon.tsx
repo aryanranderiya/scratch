@@ -15,10 +15,7 @@ export function Icon({ name, className, style }: IconProps) {
 			aria-hidden
 			data-icon={name}
 			className={cn("icon inline-block h-4 w-4 shrink-0", className)}
-			style={{
-				maskImage: `var(--icon-${name}, linear-gradient(transparent, transparent))`,
-				...style,
-			}}
+			style={style}
 		/>
 	);
 }

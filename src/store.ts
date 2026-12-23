@@ -73,6 +73,8 @@ let saveQueue: Promise<void> = Promise.resolve();
 // Only the latest open request may set the active note.
 let openRequest = 0;
 let syncInFlight = false;
+// Turns the editor's document into markdown. Too slow to run on every keystroke.
+let readEditor: (() => string) | null = null;
 
 interface AppState {
 	ready: boolean;
@@ -114,6 +116,10 @@ interface AppState {
 	selectNote: (id: string) => Promise<void>;
 	createNote: () => Promise<void>;
 	updateActive: (partial: Partial<Note>) => void;
+	/** Note that the editor changed; `read` gives its markdown when it is needed. */
+	editorChanged: (read: () => string) => void;
+	/** Bring `active.content` up to date with the editor. */
+	flushEditor: () => void;
 	saveActive: () => Promise<void>;
 	deleteNote: (id: string) => Promise<void>;
 	undoDelete: () => Promise<void>;
@@ -131,6 +137,11 @@ interface AppState {
 	refreshSyncStatus: () => Promise<void>;
 	syncNow: () => Promise<void>;
 	saveConfig: (cfg: AppConfig) => Promise<void>;
+}
+
+function scheduleAutosave() {
+	clearTimeout(autosaveTimer);
+	autosaveTimer = setTimeout(() => void useAppStore.getState().saveActive(), AUTOSAVE_DELAY_MS);
 }
 
 function systemPrefersDark(): boolean {
@@ -253,13 +264,27 @@ export const useAppStore = create<AppState>((set, get) => ({
 		const { active } = get();
 		if (!active) return;
 		set({ active: { ...active, ...partial }, dirty: true });
-		clearTimeout(autosaveTimer);
-		autosaveTimer = setTimeout(() => void get().saveActive(), AUTOSAVE_DELAY_MS);
+		scheduleAutosave();
+	},
+
+	editorChanged: (read) => {
+		readEditor = read;
+		if (!get().dirty) set({ dirty: true });
+		scheduleAutosave();
+	},
+
+	flushEditor: () => {
+		const { active } = get();
+		if (!readEditor || !active) return;
+		const content = readEditor();
+		readEditor = null;
+		set({ active: { ...active, content } });
 	},
 
 	saveActive: () => {
 		clearTimeout(autosaveTimer);
 		const save = async () => {
+			get().flushEditor();
 			const { active, dirty } = get();
 			if (!active || !dirty) return;
 			const next = { ...active, updatedAt: Math.floor(Date.now() / 1000) };
@@ -434,7 +459,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 			const note = await api.getNote(activeId);
 			const { active, dirty, activeRevision } = get();
 			if (active?.id === note.id && !dirty) {
-				const changed = active.content !== note.content;
+				// Reading a note file drops leading blank lines; that is not a change.
+				const changed = active.content.trimStart() !== note.content;
 				set({ active: note, activeRevision: activeRevision + Number(changed) });
 			}
 		}

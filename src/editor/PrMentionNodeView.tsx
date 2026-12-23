@@ -1,11 +1,12 @@
-import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { useCallback } from "react";
 import { openUrl } from "../lib/open";
+import { cn } from "../lib/utils";
 import { useAppStore } from "../store";
 import { PrRichCard } from "./PrRichCard";
 
 /** Renders a prMention node as a full-width card: title on line 1, repo #num on line 2. */
-export function PrMentionNodeView({ node }: NodeViewProps) {
+export function PrMentionNodeView({ node, selected }: NodeViewProps) {
 	const attrs = node.attrs as unknown as {
 		id: string;
 		repo: string;
@@ -33,7 +34,7 @@ export function PrMentionNodeView({ node }: NodeViewProps) {
 	return (
 		<NodeViewWrapper
 			as="div"
-			className="pr-mention-view my-1 w-full"
+			className={cn("pr-mention-view my-1 w-full", selected && "is-selected")}
 			contentEditable={false}
 		>
 			<PrRichCard

@@ -68,6 +68,9 @@ export const PrMentionPopup = forwardRef<PrPopupHandle, PrMentionPopupProps>(
 		const hiddenOrgs = config?.hiddenOrgs ?? [];
 		const hiddenRepos = config?.hiddenRepos ?? [];
 		const active = useAppStore((s) => s.active);
+		const flushEditor = useAppStore((s) => s.flushEditor);
+		// A PR linked a moment ago must already count as linked.
+		useEffect(() => flushEditor(), [flushEditor]);
 		const linked = useMemo(() => linkedPrIds(active?.content ?? ""), [active?.content]);
 
 		const visibleItems = useMemo(() => {

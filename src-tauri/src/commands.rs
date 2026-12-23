@@ -28,7 +28,7 @@ impl AppState {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_board(state: State<AppState>) -> AppResult<BoardState> {
     let cfg = state.config.load()?;
     let board = BoardStore::new(std::path::PathBuf::from(cfg.vault_path));
@@ -84,14 +84,14 @@ pub async fn save_config(state: State<'_, AppState>, config: AppConfig) -> AppRe
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_notes(state: State<AppState>) -> AppResult<Vec<NoteMeta>> {
     let cfg = state.config.load()?;
     let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
     notes.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_note(state: State<AppState>, id: String) -> AppResult<Note> {
     let cfg = state.config.load()?;
     let notes = NotesStore::new(std::path::PathBuf::from(cfg.vault_path));
@@ -133,7 +133,7 @@ pub fn set_pinned_notes(state: State<AppState>, ids: Vec<String>) -> AppResult<(
 
 /// Persist a pasted image into the vault's asset folder and return the
 /// relative path (e.g. "scratch-assets/abc.png") for use in markdown.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_image(state: State<AppState>, bytes: Vec<u8>, ext: Option<String>) -> AppResult<String> {
     let cfg = state.config.load()?;
     let vault = std::path::PathBuf::from(&cfg.vault_path);
@@ -171,7 +171,7 @@ pub fn save_crash_report(state: State<AppState>, report: String) -> AppResult<()
 }
 
 /// PNG data URLs of the named macOS system symbols, for the UI's icons.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn system_symbols(names: Vec<String>) -> AppResult<std::collections::HashMap<String, String>> {
     crate::symbols::render(names)
 }
@@ -240,7 +240,7 @@ pub async fn sync_now(state: State<'_, AppState>) -> AppResult<SyncStatus> {
     Ok(state.sync.status(remote_configured))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sync_status(state: State<AppState>) -> AppResult<SyncStatus> {
     let cfg = state.config.load()?;
     let remote_configured = cfg.notes_repo.is_some();
